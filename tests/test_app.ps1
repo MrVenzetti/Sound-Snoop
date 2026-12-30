@@ -2,15 +2,6 @@
 # Plays at -60 dB, so practically silent. Run one part per window to save time: -Part example, trouble or fault. They can run side by side.
 param([ValidateSet('example', 'trouble', 'fault')][string]$Part = 'example')
 . "$PSScriptRoot\helpers.ps1"
-if (-not ('Msg' -as [type])) {
-Add-Type @'
-using System; using System.Runtime.InteropServices;
-public static class Msg {
-  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
-  [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr h);
-}
-'@
-}
 $script:all = $true
 function Send($a, $text) { Send-AppCommand $a $text; if (-not (Wait-App $a { param($l) $l.command -eq $a.Count } 5)) { "command was ignored: $text" } }
 function Check($name, $ok, $detail = '') { $script:all = $script:all -and [bool]$ok; "{0} {1}  {2}" -f $(if ($ok) { 'PASS' } else { 'FAIL' }), $name, $detail }
@@ -46,14 +37,14 @@ if ($Part -eq 'example') {
     Start-Sleep 1
     $k = [Win]::Children([IntPtr]$before.container) | Where-Object { $_ -match "pid $($before.pid)\|" } | ForEach-Object { [IntPtr][int64]($_.Split('|')[0]) }
     $l = Read-AppLog $a
-    Check 'plugin windows are switched off' (-not $l.containerEnabled -and -not [Msg]::IsWindowEnabled($k[0]))
+    Check 'plugin windows are switched off' (-not $l.containerEnabled -and -not [Win]::IsWindowEnabled($k[0]))
     # Try to turn a knob past the lock: nothing may change
     Send $a 'param 1 0.1'; Start-Sleep 1
     $l = Read-AppLog $a; Check 'settings stay during the scan' (Same $l.params $before.params) "$($l.progress)"
     Save-WindowPicture ([IntPtr]$l.mainWindow) "$testOut\app_scanning.png"
     Check 'scan finishes' (Wait-App $a { param($l) $l.hasScan -and -not $l.scanning } 60) ("{0:n0} s" -f ((Get-Date) - $started).TotalSeconds)
     Start-Sleep -Milliseconds 500; $l = Read-AppLog $a
-    Check 'unlocked, settings the same' ($l.locked -eq 0 -and $l.containerEnabled -and [Msg]::IsWindowEnabled($k[0]) -and (Same $l.params $before.params))
+    Check 'unlocked, settings the same' ($l.locked -eq 0 -and $l.containerEnabled -and [Win]::IsWindowEnabled($k[0]) -and (Same $l.params $before.params))
     Check 'no sound dropouts' ($l.late -eq $before.late) "late blocks $($before.late) -> $($l.late), busiest $('{0:p0}' -f $l.busiest)"
     Check 'self-check passed' ($l.explanations -notmatch 'Warning') ''
     Send $a 'param 1 0.5'; Start-Sleep 1; $l = Read-AppLog $a
@@ -61,6 +52,7 @@ if ($Part -eq 'example') {
     Send $a 'param 4 0.2'; Start-Sleep 1; Send $a 'param 1 0.6'; Start-Sleep 1; $l = Read-AppLog $a
     Check 'warns when other knobs differ' ($l.now -match 'Mix is set very differently') ''
     Save-WindowPicture ([IntPtr]$l.mainWindow) "$testOut\app_overview.png"
+    Send $a 'graphs'; Start-Sleep -Milliseconds 600; $l = Read-AppLog $a; Check 'graphs can be hidden' ($l.graphs -eq 0) ''  # they are shown from the start
     Send $a 'graphs'; Start-Sleep -Milliseconds 600; $l = Read-AppLog $a; Save-WindowPicture ([IntPtr]$l.mainWindow) "$testOut\app_graphs.png"
     Check 'graphs shown' ($l.graphs -ge 5) "$($l.graphs) graphs"
     Send $a 'details'; Start-Sleep -Milliseconds 400; Send $a 'tiny'; Start-Sleep -Milliseconds 600; $l = Read-AppLog $a; Save-WindowPicture ([IntPtr]$l.mainWindow) "$testOut\app_details.png"

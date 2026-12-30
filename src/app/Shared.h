@@ -2,18 +2,9 @@
 // Everything is fixed-size and nobody ever waits on it, so a frozen plugin can't block the main app.
 #pragma once
 
+#include "../WindowsApi.h"
 #include <juce_core/juce_core.h>
 #include <atomic>
-
-#ifndef NOMINMAX
- #define NOMINMAX
-#endif
-#ifndef WIN32_LEAN_AND_MEAN
- #define WIN32_LEAN_AND_MEAN // the full header redefines words that JUCE uses
-#endif
-#include <windows.h>
-#include <realtimeapiset.h>
-#undef small
 
 enum class Phase : int { starting, loading, running, failed };
 

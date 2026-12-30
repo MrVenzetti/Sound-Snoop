@@ -186,6 +186,14 @@ public:
         return found;
     }
 
+    // Volume change of low-level and high-level input at the last point, as the sentences state it
+    std::pair<double, double> levels()
+    {
+        prepareTone();
+        const auto q = gain ("q"), l = gain ("l");
+        return { q.back() - q.front(), l.back() - l.front() };
+    }
+
 private:
     std::vector<const Measurement*> points;
     std::vector<String> labels;
@@ -1777,4 +1785,76 @@ String Explanation::toText() const
     t << line << "TEST CONDITIONS" << line;
     for (auto& s : notes) t << "  - " << s << line;
     return t;
+}
+
+//==============================================================================
+std::vector<NowReading> readingsNow (const Measurement& m, const std::vector<Finding>& findings, const Measurement& variation)
+{
+    // The same levels as in the sentences: what a strong filter takes away doesn't count as volume
+    const std::vector<const Measurement*> points { &untouched(), &m };
+    const std::vector<String> labels { "", "" };
+    const std::vector<float> travel { 0.0f, 1.0f };
+    const auto levels = Describer (points, labels, travel, Wording::comparedWithDry, variation).levels();
+    const auto plus = [] (double v) { return number (v) == "0" ? String ("0") : (v < 0 ? "-" : "+") + number (v); };
+
+    const auto quiet = jmax (-100.0, levels.first), loud = jmax (-100.0, levels.second), reduction = jmax (0.0, dynamicsOf (m).reduction), thd = jmax (m["thd1k_l"], m["thd100_l"]);
+    const NowReading gr { "Gain reduction", "dB", number (reduction), reduction, 0, 30 }, dist { "THD", "%", number (thd), thd, 0, 60 },
+                     q { "quiet parts", "dB", plus (quiet), quiet, -40, 40, true }, l { "loud parts", "dB", plus (loud), loud, -40, 40, true };
+
+    // Only show levels the sentences stand behind: moving pitch and repeats disturb the volume test, and with a strong
+    // tone change "louder" depends on which part you listen to (see volumeAndCompression)
+    const auto levelsCount = m["wobble_m"] <= 3.0 && m["echo_m"] <= -40.0 && m["reverb_m"] <= -40.0
+        && std::none_of (findings.begin(), findings.end(), [] (auto& f) { return f.kind == "volume" && (f.text.startsWith ("Level of") || f.text.startsWith ("Total level")); });
+
+    std::vector<NowReading> list;
+    const auto add = [&] (const NowReading& r) { if (list.size() < 4 && std::none_of (list.begin(), list.end(), [&] (auto& x) { return x.label == r.label; })) list.push_back (r); };
+    const auto simple = [&] (const char* label, const char* unit, double v, double low, double high) { add ({ label, unit, v < 0 ? "-" + number (v) : number (v), v, low, high }); };
+    bool special = false;
+    for (auto& f : findings)
+    {
+        if (f.tiny) continue;
+        const auto before = list.size();
+        if (f.kind == "compression")      { add (gr); continue; }
+        if (f.kind == "distortion")       { add (dist); continue; }
+        if (f.kind == "volume")           { if (levelsCount) { add (q); add (l); } continue; }
+        if (f.kind == "width")            add ({ "stereo width", "dB", plus (jmax (-60.0, m["width_m"])), jmax (-60.0, m["width_m"]), -20, 20, true });
+        else if (f.kind == "balance")     add ({ "balance", "dB", plus (m["balance_m"]), m["balance_m"], -20, 20, true });
+        else if (f.kind == "side delay")  simple ("one side later", "ms", std::abs (m["side_delay_ms"]), 0, 40);
+        else if (f.kind == "delay")       simple ("latency", "ms", m["delay_ms"], 0, 100);
+        else if (f.kind == "echo")        simple ("delay", "dB", m["echo_m"], -60, 0);
+        else if (f.kind == "reverb")      simple ("reverb", "dB", m["reverb_m"], -60, 0);
+        else if (f.kind == "trem")        simple ("tremolo", "dB", m["trem_m"], 0, 20);
+        else if (f.kind == "pan")         simple ("auto-pan", "dB", m["pan_m"], 0, 20);
+        else if (f.kind == "sweep")       simple ("filter modulation", "dB", m["sweep_m"], 0, 20);
+        else if (f.kind == "wobble")      simple ("pitch modulation", "cents", m["wobble_m"], 0, 200);
+        else if (f.kind == "noise")       simple ("noise floor", "dBFS", jmax (-120.0, m["hiss_silence"]), -120, 0);
+        else if (f.kind == "rough")       simple ("inharmonic distortion", "%", jmax (m["rough_m"], m["rough_l"]), 0, 60);
+        special = special || list.size() > before;
+    }
+    if (! special) list.clear(); // the usual four, always in the same order
+    add (gr);
+    add (dist);
+    if (levelsCount) { add (q); add (l); }
+    return list;
+}
+
+std::optional<Graph> responseNow (const Measurement& m, const std::vector<Finding>& findings)
+{
+    // An uneven curve that the rules didn't report as a tone change is one they don't trust
+    const auto reported = std::any_of (findings.begin(), findings.end(), [] (auto& f) { return f.kind == "tone"; });
+    double lowest = 1.0e9, highest = -1.0e9;
+    for (int b = 1; b < numBands - 1; ++b) { const auto v = m["tone_m_" + two (b)]; lowest = jmin (lowest, v); highest = jmax (highest, v); }
+    if (m["wobble_m"] > 3.0 || (! reported && highest - lowest > 1.0)) return {};
+    Graph g;
+    g.title = "Frequency response";
+    g.unit = "dB";
+    g.overFrequency = true;
+    Graph::Line line;
+    for (int b = 0; b < numBands - 1; ++b)
+    {
+        line.x.push_back (bandFrequency (b));
+        line.y.push_back (jmax (-60.0, m["tone_m_" + two (b)]));
+    }
+    g.lines.push_back (line);
+    return g;
 }

@@ -23,7 +23,13 @@ You need a 64-bit Windows 10 or 11 PC and at least one VST3 effect. Nothing else
 2. Put it in a folder of its own, such as `Documents\Sound Snoop`.
 3. Double-click it.
 
-It keeps its scans and the latest settings of the plugins you open in a folder called `Sound Snoop data` beside the EXE. To remove Sound Snoop, delete both. Keep that folder to yourself, because saved plugin settings can contain licence details.
+It keeps its scans and the latest settings of the plugins you open in a folder called `Sound Snoop data` beside the EXE. To update, close the app and replace the EXE; your scans and settings stay. Keep that folder to yourself, because saved plugin settings can contain licence details.
+
+### Uninstall it
+
+Close the app and delete `SoundSnoop.exe` and `Sound Snoop data`. Nothing is stored anywhere else.
+
+Or download `Uninstall-SoundSnoop.cmd` from the Releases page, put it beside the EXE and double-click it. It asks whether to keep your saved scans and plugin settings.
 
 ### If Windows warns you or blocks it
 
@@ -33,15 +39,15 @@ Some PCs have Smart App Control or company rules that block unsigned programs wi
 
 ## Use it
 
-1. **Choose a plugin** at the top left, or press **Find...**. Its own window opens inside the app.
-2. **Choose a sound** and press **Play**. Each sound says what it's good for.
+1. **Choose a plugin** at the top, or press **Find...**. Its own window opens in the middle of the app.
+2. **Choose a sound** below the plugin and press **Play**. Rings spread out from the plugin while it sounds. Each sound says what it's good for.
 3. **With plugin / Without plugin** switches between the two at equal volume.
 4. **Press Scan.** The plugin is locked until the scan ends. Your settings stay as they are. **Cancel** stops the scan and throws it away.
-5. **Read the list:** one short line per knob. Three buttons add more:
+5. **Read the right side:** pick a knob to see one plain sentence, the exact figures and its graphs. **Together** shows knobs that change each other, **This scan** shows how it was measured. Three buttons at the bottom switch what you see:
    - **Details:** all measurements and how each knob was tested.
-   - **Graphs:** the same as pictures. The dashed line is where the knob is now.
+   - **Graphs:** the same as pictures (on from the start). The dashed line is where the knob is now.
    - **Tiny changes:** changes probably too small to hear.
-6. **Turn a knob:** the top of the list shows what it does at that position. "Whole plugin now" updates when you stop turning.
+6. **Turn a knob:** the left side shows what it does at that position, and the right side switches to that knob. "Whole plugin now" updates when you stop turning. In a narrow window the left side becomes the tab **Now**.
 7. **Hover over a dotted word** to see what it means.
 
 Scans are remembered. **Scan again** makes a new one and says whether it matches the last.

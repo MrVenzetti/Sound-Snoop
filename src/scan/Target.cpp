@@ -2,11 +2,7 @@
 #include "CodeEffect.h"
 #include "../app/PluginLoader.h"
 
-#ifndef NOMINMAX
- #define NOMINMAX
-#endif
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
+#include "../WindowsApi.h"
 
 using namespace juce;
 
@@ -65,16 +61,6 @@ void choosePositions (KnobInfo& k, int reportedSteps, const std::function<String
     for (auto p : k.positions)
         k.texts.push_back (text (p));
     k.startText = text (k.start);
-}
-
-void pumpWindowsMessages()
-{
-    MSG m;
-    while (PeekMessageW (&m, nullptr, 0, 0, PM_REMOVE))
-    {
-        TranslateMessage (&m);
-        DispatchMessageW (&m);
-    }
 }
 
 //==============================================================================

@@ -12,7 +12,6 @@ struct FinishedScan
     juce::String note;                                  // for example: it couldn't be saved
     std::shared_ptr<const ScanResult> result;
     std::shared_ptr<const Explanation> explanation;
-    bool wasScan = false;                               // false = loaded from disk
 };
 
 class ScanJob

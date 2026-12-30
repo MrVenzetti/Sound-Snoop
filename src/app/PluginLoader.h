@@ -73,7 +73,6 @@ public:
 
     juce::AudioPluginInstance& operator*() const  { return *instance; }
     juce::AudioPluginInstance* operator->() const { return instance.get(); }
-    bool isLoaded() const                         { return instance != nullptr; }
 
 private:
     struct Id { Steinberg::Vst::ParamID id = 0; bool known = false, programChange = false, readOnly = false, hidden = false; };

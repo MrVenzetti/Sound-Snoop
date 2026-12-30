@@ -205,6 +205,7 @@ String SoundLibrary::credits()
          "This program is built with JUCE 9 (juce.com) under the AGPLv3 licence, so the finished program as a whole is covered by the AGPLv3. "
          "It comes without any warranty. Source code: github.com/MrVenzetti/Sound-Snoop\n\n"
          "VST3 SDK by Steinberg, MIT licence. VST is a trademark of Steinberg Media Technologies GmbH.\n\n"
+         "Font: Libre Franklin, copyright the Libre Franklin Project Authors, SIL Open Font License 1.1.\n\n"
          "The full licence texts follow.\n\n";
     t << String::fromUTF8 (SoundData::THIRD_PARTY_LICENCES_txt, SoundData::THIRD_PARTY_LICENCES_txtSize);
     return t;

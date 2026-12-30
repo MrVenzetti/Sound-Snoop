@@ -49,7 +49,6 @@ constexpr std::array<const char*, 3> levelNames { "q", "m", "l" };
 constexpr int numBands = 28;                             // third-octaves from 40 Hz to 20 kHz
 constexpr int numVoiceBands = 7;                         // octaves from 125 Hz to 8 kHz
 double bandFrequency (int band);
-double voiceBandFrequency (int band);
 
 class Measurer
 {

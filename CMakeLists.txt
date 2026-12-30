@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(SoundSnoop VERSION 1.0.0 LANGUAGES C CXX)
+project(SoundSnoop VERSION 1.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -19,6 +19,16 @@ juce_add_binary_data(SoundData HEADER_NAME SoundData.h NAMESPACE SoundData SOURC
     assets/sounds/bass.ogg
     assets/sounds/guitar_acoustic.wav
     THIRD_PARTY_LICENCES.txt)
+
+# The scanner, shared by the app and the command-line ScanTool
+file(GLOB SCAN_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/scan/*.cpp")
+set(SCAN_DEFINITIONS
+    JUCE_PLUGINHOST_VST3=1
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    JUCE_USE_OGGVORBIS=1
+    NOMINMAX)
+set(VST3_SDK_DIR "${JUCE_DIR_LOCAL}/modules/juce_audio_processors_headless/format_types/VST3_SDK")
 
 add_subdirectory(src/app)
 add_subdirectory(src/scan_tool)

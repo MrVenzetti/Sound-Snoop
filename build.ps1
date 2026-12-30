@@ -33,4 +33,5 @@ if ($LASTEXITCODE) { throw 'The build failed.' }
 
 New-Item -ItemType Directory -Force "$PSScriptRoot\dist" | Out-Null
 Copy-Item "$PSScriptRoot\build\src\app\SoundSnoop_artefacts\Release\Sound Snoop.exe" "$PSScriptRoot\dist\SoundSnoop.exe" -Force
+Copy-Item "$PSScriptRoot\Uninstall-SoundSnoop.cmd" "$PSScriptRoot\dist" -Force
 'Done: dist\SoundSnoop.exe'

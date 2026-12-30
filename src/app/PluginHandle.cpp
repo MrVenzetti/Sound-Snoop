@@ -81,16 +81,6 @@ private:
     int shown = -1;
 };
 
-void pumpMessages()
-{
-    MSG m;
-    while (PeekMessageW (&m, nullptr, 0, 0, PM_REMOVE))
-    {
-        TranslateMessage (&m);
-        DispatchMessageW (&m);
-    }
-}
-
 String makeMemoryName()
 {
     static std::atomic<int> counter { 0 };
@@ -203,7 +193,7 @@ void PluginHandle::watch()
     for (;;)
     {
         const auto r = MsgWaitForMultipleObjects (2, handles, FALSE, 100, QS_ALLINPUT);
-        pumpMessages();
+        pumpWindowsMessages();
 
         if (r == WAIT_OBJECT_0)
             break;

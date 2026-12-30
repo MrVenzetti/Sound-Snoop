@@ -2,6 +2,7 @@
 #pragma once
 
 #include "Scan.h"
+#include <optional>
 
 struct Finding
 {
@@ -78,3 +79,13 @@ std::vector<Graph> graphsFor (const ScanResult&, const KnobExplanation&, bool wi
 enum class Wording { journey, switched, comparedWithDry };
 std::vector<Finding> describeChange (const std::vector<const Measurement*>& points, const std::vector<juce::String>& labels,
                                      const std::vector<float>& travel, Wording, const Measurement& variation);
+
+// The plugin as it is set now, as numbers to draw: the readings that belong to what was found, at most four
+struct NowReading
+{
+    juce::String label, unit, text;          // text = the value as it is shown
+    double value = 0, low = 0, high = 1;     // the ends of its scale
+    bool fromMiddle = false;                 // the scale starts at 0 in the middle
+};
+std::vector<NowReading> readingsNow (const Measurement&, const std::vector<Finding>&, const Measurement& variation);
+std::optional<Graph> responseNow (const Measurement&, const std::vector<Finding>&); // empty = can't be measured reliably now

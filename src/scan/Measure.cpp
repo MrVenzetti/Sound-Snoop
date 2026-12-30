@@ -122,7 +122,6 @@ struct Probe
 } // namespace
 
 double bandFrequency (int band)      { return 40.0 * std::pow (2.0, band / 3.0); }
-double voiceBandFrequency (int band) { return 125.0 * std::pow (2.0, band); }
 
 //==============================================================================
 const StringArray& Measurement::names()
@@ -665,7 +664,6 @@ void Measurer::tones (Target& t, Measurement& m)
     const double levels[] { -40.0, -20.0, -6.0 };
     const auto& window = blackmanHarris (size);
     const auto windowPower = [&] { double p = 0; for (auto w : window) p += w * w; return p; }();
-    const auto windowSum = [&] { double p = 0; for (auto w : window) p += w; return p; }();
 
     // Echoes of the tone's start must have died away before measuring
     const auto lead = m["echo_m"] > -70.0 || m["reverb_m"] > -70.0 ? jlimit (3.0, 6.0, m["reverb_s_m"] * 2.0) : 1.0;
@@ -742,7 +740,6 @@ void Measurer::tones (Target& t, Measurement& m)
             roughest = jmax (roughest, toPercent (rough));
             // Power of a real signal: both halves of the spectrum
             hiss = low ? toDb (2.0 * residual / (windowPower * size)) : jmin (hiss, toDb (2.0 * residual / (windowPower * size)));
-            ignoreUnused (windowSum);
         }
         m.at ("rough" + s) = roughest;
         m.at ("hiss" + s) = hiss;

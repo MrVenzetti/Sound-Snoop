@@ -1,17 +1,12 @@
 #include "Scan.h"
 #include "Judge.h"
+#include "../WindowsApi.h"
 
 #include <juce_events/juce_events.h>
 #include <deque>
 #include <mutex>
 #include <set>
 #include <thread>
-
-#ifndef NOMINMAX
- #define NOMINMAX
-#endif
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
 
 using namespace juce;
 
@@ -775,8 +770,7 @@ bool runAsScanWorker (const StringArray& arguments)
     for (;;)
     {
         // Keep Windows messages moving while waiting, because plugins rely on them
-        MSG m;
-        while (PeekMessageW (&m, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage (&m); DispatchMessageW (&m); }
+        pumpWindowsMessages();
 
         DWORD available = 0;
         if (! PeekNamedPipe (in, nullptr, 0, nullptr, &available, nullptr)) leave(); // the main program is gone

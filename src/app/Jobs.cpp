@@ -45,7 +45,6 @@ void ScanJob::scan (const String& path, const File& saveTo)
     {
         FinishedScan f;
         f.pluginPath = path;
-        f.wasScan = true;
         ScanOptions o;
         o.target = path;
         o.cancel = &cancelled;

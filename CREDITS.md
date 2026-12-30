@@ -20,6 +20,10 @@ The chords, clicks, tones and noise are not recordings. The app makes them itsel
 
 The app icon (`assets/icon.png`) was drawn for this project and is covered by the MIT licence.
 
+## Font
+
+- [Libre Franklin](https://github.com/googlefonts/Libre-Franklin), by the Libre Franklin Project Authors, used under the [SIL Open Font License 1.1](https://openfontlicense.org). The licence text is also in `assets/fonts`.
+
 ## Software
 
 - [JUCE 9.0.7](https://juce.com), used under the [AGPLv3](https://www.gnu.org/licenses/agpl-3.0.en.html). JUCE is not stored in this repository; `build.ps1` downloads it. Because the finished program contains JUCE, **the EXE as a whole is covered by the AGPLv3**.

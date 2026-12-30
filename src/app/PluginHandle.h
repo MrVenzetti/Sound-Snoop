@@ -11,6 +11,9 @@ class PluginHandle
 public:
     enum class Status { running, notResponding, crashed, closedAfterFreeze, failed, ended };
 
+    // The process is gone, or never got going
+    static bool hasStopped (Status s)  { return s == Status::crashed || s == Status::closedAfterFreeze || s == Status::failed; }
+
     struct Options
     {
         juce::String pluginPath, soundPath;

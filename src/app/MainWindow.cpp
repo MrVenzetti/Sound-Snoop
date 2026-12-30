@@ -1,10 +1,13 @@
 #include "MainWindow.h"
+#include "Plain.h"
 
 using namespace juce;
 
 namespace
 {
-constexpr int barHeight = 108, sideWidth = 500, gap = 10, leastHeight = 760;
+constexpr int pickHeight = 44, buttonHeight = 40, rowGap = 14, footHeight = 34, leastCentre = 436, sidesTogether = 760, leastSides = 640, leastSide = 380;
+int edgeFor (int width) { return width < 1250 ? 22 : 34; }
+int gapFor (int width)  { return width < 1250 ? 26 : 38; }
 
 HWND createContainer()
 {
@@ -30,17 +33,21 @@ String timeText (double seconds)
 }
 
 const char* const scanFirst = "Press Scan first. A hidden copy of the plugin then moves every knob by itself, and an explanation of each one appears here. Your own settings stay as they are.";
+const char* const scanRuns = "The scan is running. The explanations appear here when it ends.";
 } // namespace
 
 //==============================================================================
 MainComponent::MainComponent (Options o) : options (std::move (o))
 {
-    for (auto* c : std::initializer_list<Component*> { &pluginBox, &browseButton, &soundBox, &playButton, &throughButton,
-                                                       &volumeLabel, &volumeSlider, &statusLabel, &scanButton, &creditsButton,
-                                                       &nowView, &detailsButton, &graphsButton, &tinyButton, &explanations })
+    for (auto* c : std::initializer_list<Component*> { &rings, &title, &pluginBox, &browseButton, &soundBox, &playButton, &throughButton,
+                                                       &volumeLabel, &volumeSlider, &scanButton, &creditsButton,
+                                                       &nowPanel, &detailsButton, &graphsButton, &tinyButton, &explanations })
         addAndMakeVisible (c);
-    for (auto* c : std::initializer_list<Component*> { &messageTitle, &messageText, &reloadButton, &freshButton, &progressBar, &progressLabel, &cancelButton })
+    for (auto* c : std::initializer_list<Component*> { &messageTitle, &messageText, &reloadButton, &freshButton, &progressCard, &progressBar, &progressLabel, &cancelButton })
         addChildComponent (c);
+
+    for (auto* c : std::initializer_list<Component*> { &pluginBox, &soundBox, &volumeLabel, &volumeSlider, &messageTitle, &messageText, &progressCard, &progressLabel })
+        c->setBufferedToImage (true); // the rings behind them move, but these don't
 
     findPlugins();
     pluginBox.setTextWhenNothingSelected ("Choose a plugin");
@@ -81,6 +88,8 @@ MainComponent::MainComponent (Options o) : options (std::move (o))
         if (plugin != nullptr)
             plugin->data().usePlugin = throughButton.getToggleState() ? 1 : 0;
     };
+    volumeSlider.setSliderStyle (Slider::LinearHorizontal);
+    volumeSlider.setTextBoxStyle (Slider::TextBoxRight, false, 48, 24);
     volumeSlider.setRange (-60.0, 0.0, 1.0);
     volumeSlider.setTextValueSuffix (" dB");
     volumeSlider.setValue (-18.0, dontSendNotification);
@@ -108,22 +117,27 @@ MainComponent::MainComponent (Options o) : options (std::move (o))
             resized();
         };
     }
-    for (auto* b : { &detailsButton, &graphsButton, &tinyButton, &throughButton, &playButton })
-        b->setColour (TextButton::buttonOnColourId, Colour (0xff1b64be));
-    nowView.setViewedComponent (&nowText, false);
-    nowView.setScrollBarsShown (true, false);
+    graphsButton.setToggleState (true, dontSendNotification);
+    progressBar.setPercentageDisplay (false);
 
-    messageTitle.setFont (FontOptions (20.0f, Font::bold));
-    messageText.setFont (FontOptions (15.0f));
+    volumeLabel.setFont (Type::font (14.0f));
+    volumeLabel.setBorderSize ({ 0, 0, 0, 0 });
+    progressLabel.setFont (Type::font (15.5f));
+    progressLabel.setBorderSize ({ 0, 0, 0, 0 });
+    messageTitle.setFont (Type::font (28.0f, Type::light, -0.02f));
+    messageTitle.setJustificationType (Justification::topLeft);
+    messageTitle.setMinimumHorizontalScale (0.8f);
+    messageText.setFont (Type::font (15.5f));
     messageText.setJustificationType (Justification::topLeft);
     reloadButton.onClick = [this] { openPlugin (currentPath, true); };
     freshButton.onClick = [this] { openPlugin (currentPath, false); };
 
     showMessage ("Choose a plugin to start", "Pick one from the list at the top, or press Find.", false);
     explanations.setMessage (scanFirst);
-    auto room = 1000;
-    if (auto* screen = Desktop::getInstance().getDisplays().getPrimaryDisplay()) room = (int) screen->userBounds.getHeight() - 60;
-    setSize (gap * 3 + pluginSize.x + sideWidth, jmin (room, leastHeight));
+    updateNow();
+    Point<int> room (1600, 1000);
+    if (auto* screen = Desktop::getInstance().getDisplays().getPrimaryDisplay()) room = { (int) screen->userBounds.getWidth() - 40, (int) screen->userBounds.getHeight() - 60 };
+    setSize (jmax (neededWidth (false), jmin (room.x, 1380)), jmin (room.y, 790));
     startTimerHz (20);
 
     if (options.plugin.isNotEmpty())
@@ -215,25 +229,28 @@ void MainComponent::openPlugin (const String& path, bool restore)
         container = std::make_unique<HWNDComponent>();
         container->setHWND (createContainer());
         addChildComponent (*container);
-        container->setBounds (gap, barHeight, pluginSize.x, pluginSize.y);
         o.container = (HWND) container->getHWND();
     }
 
+    resized();
+    movedMoves = 0;
     plugin = std::make_unique<PluginHandle> (o);
     if (job.isScanning()) setLocked (true);
     shownStatus = PluginHandle::Status::running;
     showMessage ("Loading " + File (path).getFileNameWithoutExtension() + "...", "Some plugins take a while the first time.", false);
 }
 
-void MainComponent::showMessage (const String& title, const String& text, bool canReload)
+void MainComponent::showMessage (const String& heading, const String& text, bool canReload)
 {
-    const auto show = title.isNotEmpty();
-    messageTitle.setText (title, dontSendNotification);
+    const auto show = heading.isNotEmpty();
+    messageTitle.setText (heading, dontSendNotification);
     messageText.setText (text, dontSendNotification);
     messageTitle.setVisible (show);
     messageText.setVisible (show);
     reloadButton.setVisible (canReload);
     freshButton.setVisible (canReload && closedSoonAfterReload);
+    resized(); // the text decides where the buttons go
+    updateNow();
     if (container != nullptr)
         container->setVisible (! show);
 }
@@ -275,8 +292,7 @@ void MainComponent::updatePlugin()
             shownStatus = PluginHandle::Status::failed;
             showMessage (name + " couldn't be opened", plugin->getError(), false);
         }
-        else if (status != shownStatus && (status == PluginHandle::Status::crashed || status == PluginHandle::Status::closedAfterFreeze
-                                           || (status == PluginHandle::Status::failed && shownStatus != PluginHandle::Status::failed)))
+        else if (status != shownStatus && PluginHandle::hasStopped (status))
         {
             shownStatus = status;
             const auto hasSaved = getStateFile (currentPath).existsAsFile();
@@ -294,24 +310,27 @@ void MainComponent::updatePlugin()
         if (const auto version = d.textVersion.load(); version != textVersion && (version & 1) == 0 && isPluginReady())
         {
             textVersion = version;
-            explanations.setCurrentValues (getValues());
+            explanations.setCurrentValues (getValues(), getTexts());
+            if (const auto i = d.lastMoved.load(); i >= 0 && d.moves != movedMoves) { movedMoves = d.moves; explanations.selectKnob (i); } // follow the knob being turned
             updateNow();
         }
 
-        String s = name;
+        StringArray s { name };
+        const auto sounding = status == PluginHandle::Status::running && phase == Phase::running;
         if (status == PluginHandle::Status::notResponding)
-            s << "  |  not responding";
-        else if (status == PluginHandle::Status::running && phase == Phase::running)
+            s.add ("not responding");
+        else if (sounding)
         {
-            s << "  |  output " << String (Decibels::gainToDecibels (d.outputPeak.load(), -100.0f), 0) << " dB";
+            s.add ("output " + String (roundToInt (Decibels::gainToDecibels (d.outputPeak.load(), -100.0f))) + " dB");
             if (const auto i = d.lastMoved.load(); i >= 0)
-                s << "  |  last moved: " << String::fromUTF8 (d.params[i].name) << " = " << String::fromUTF8 (d.params[i].text);
+                s.add ("last moved: " + String::fromUTF8 (d.params[i].name) + " = " + String::fromUTF8 (d.params[i].text));
             if (d.message[0] != 0)
-                s << "  |  " << String::fromUTF8 (d.message);
+                s.add (String::fromUTF8 (d.message));
         }
         if (job.isScanning())
-            s << "  |  locked until the scan ends";
-        statusLabel.setText (s, dontSendNotification);
+            s.add ("locked until the scan ends");
+        nowPanel.setStatus (s);
+        rings.setLevel (sounding ? d.outputPeak.load() : 0.0f);
     }
 }
 
@@ -322,6 +341,14 @@ std::vector<float> MainComponent::getValues() const
     if (plugin != nullptr)
         for (int i = 0; i < plugin->data().numParams; ++i) v.push_back (plugin->data().params[i].value);
     return v;
+}
+
+StringArray MainComponent::getTexts() const
+{
+    StringArray t;
+    if (plugin != nullptr)
+        for (int i = 0; i < plugin->data().numParams; ++i) t.add (String::fromUTF8 (plugin->data().params[i].text));
+    return t;
 }
 
 void MainComponent::pressScan()
@@ -349,10 +376,13 @@ void MainComponent::updateScan()
     {
         wasScanning = scanning;
         setLocked (scanning);
-        for (auto* c : std::initializer_list<Component*> { &progressBar, &progressLabel, &cancelButton }) c->setVisible (scanning);
+        for (auto* c : std::initializer_list<Component*> { &progressCard, &progressBar, &progressLabel, &cancelButton }) c->setVisible (scanning);
+        if (scanning && scan.result == nullptr) explanations.setMessage (scanRuns);
         cancelButton.setEnabled (true);
         pluginBox.setEnabled (! scanning);
         browseButton.setEnabled (! scanning);
+        rings.setScanning (scanning);
+        updateNow();
         resized();
     }
     if (scanning)
@@ -384,7 +414,11 @@ void MainComponent::updateScan()
         resized();
     }
     scanButton.setEnabled (! scanning && ! job.isLoading() && plugin != nullptr && isPluginReady());
-    scanButton.setButtonText (scan.result != nullptr ? "Scan again" : "Scan");
+    if (const String text = scan.result != nullptr ? "Scan again" : "Scan"; scanButton.getButtonText() != text)
+    {
+        scanButton.setButtonText (text);
+        resized();
+    }
 }
 
 //==============================================================================
@@ -427,54 +461,80 @@ void MainComponent::updateSummary()
     if (step != before) updateNow();
 }
 
-// The box at the top: the whole plugin at its current settings, and the knob that was turned last
+// The left side: the whole plugin at its current settings, and the knob that was turned last
 void MainComponent::updateNow()
 {
     using Style = RichText::Style;
-    std::vector<RichText::Line> lines;
+    NowPanel::State s;
+    std::vector<RichText::Line> log;
     const auto details = detailsButton.getToggleState(), tiny = tinyButton.getToggleState();
-    const auto addFindings = [&] (const std::vector<Finding>& findings)
+    const auto addFindings = [&] (std::vector<RichText::Line>& to, const std::vector<Finding>& findings)
     {
         for (auto& f : findings)
-            if (f.tiny ? tiny : details) lines.push_back ({ f.text, Style::bullet, f.tiny ? "Tiny:" : "" });
+            if (f.tiny ? tiny : details) to.push_back ({ f.text, Style::bullet, f.tiny ? "Tiny:" : "" });
     };
+    const auto dead = plugin != nullptr && PluginHandle::hasStopped (plugin->getStatus());
 
-    if (summaryError.isNotEmpty())
-        lines.push_back ({ summaryError, Style::body, "Whole plugin now" });
+    if (dead)
+    {
+        s.headline = "No signal";
+        s.message = plugin->getStatus() == PluginHandle::Status::failed ? "This plugin couldn't be opened." : "Reload the plugin to see its readings again.";
+    }
+    else if (summaryError.isNotEmpty())
+    {
+        s.headline = "Not measured";
+        s.message = summaryError;
+    }
     else if (measured)
     {
-        const auto findings = describeSettings (*measured, scan.result != nullptr ? scan.result->variation : Measurement());
+        const auto variation = scan.result != nullptr ? scan.result->variation : Measurement();
+        const auto findings = describeSettings (*measured, variation);
         const auto g = glanceOf (findings, 3);
-        lines.push_back ({ g.isNotEmpty() ? g : findings.empty() ? String ("No change to the sound found with these tests") : String ("Only tiny changes to the sound"), Style::body, "Whole plugin now" });
-        addFindings (findings);
+        s.headline = Plain::now (findings);
+        s.glance = g.isNotEmpty() ? g : findings.empty() ? String ("No change to the sound found with these tests") : String ("Only tiny changes to the sound");
+        s.readings = readingsNow (*measured, findings, variation);
+        if (graphsButton.getToggleState()) s.graph = responseNow (*measured, findings);
+        addFindings (s.more, findings);
+        if (step != SummaryStep::nothing)
+            s.note = job.isScanning() ? "This is measured again after the scan." : "Measuring your new settings...";
+    }
+    else if (plugin == nullptr)
+    {
+        s.headline = "Nothing to listen to yet";
+        s.message = "Choose a plugin first.";
     }
     else
-        lines.push_back ({ plugin == nullptr ? "Choose a plugin first." : "Measuring...", Style::body, "Whole plugin now" });
-    if (measured && step != SummaryStep::nothing)
-        lines.push_back ({ job.isScanning() ? "This is measured again after the scan." : "Measuring your new settings...", Style::small });
+    {
+        s.headline = "Listening...";
+        s.message = "Measuring...";
+    }
+    log.push_back ({ s.glance.isNotEmpty() ? s.glance : s.message, Style::body, "Whole plugin now" });
+    log.push_back ({ s.headline });
+    log.insert (log.end(), s.more.begin(), s.more.end());
+    if (s.note.isNotEmpty()) log.push_back ({ s.note });
 
-    if (plugin != nullptr)
+    if (plugin != nullptr && ! dead)
     {
         const auto& d = plugin->data();
         if (const auto i = d.lastMoved.load(); i >= 0 && i < d.numParams)
         {
             const auto name = String::fromUTF8 (d.params[i].name), value = String::fromUTF8 (d.params[i].text);
             if (scan.result == nullptr)
-                lines.push_back ({ "Press Scan first", Style::body, name + " = " + value });
+                s.turned.push_back ({ "Press Scan first", Style::body, name + " = " + value });
             else
             {
                 const auto now = describeKnobNow (*scan.result, *scan.explanation, i, getValues());
-                lines.push_back ({ now.glance, Style::body, name + " = " + value });
-                addFindings (now.findings);
-                for (auto& c : now.cautions) lines.push_back ({ c, Style::small });
+                s.turned.push_back ({ now.glance, Style::body, name + " = " + value });
+                addFindings (s.turned, now.findings);
+                for (auto& c : now.cautions) s.turned.push_back ({ c, Style::small });
             }
         }
         else
-            lines.push_back ({ "Turn a knob to see what it is doing at that position.", Style::small });
+            s.turned.push_back ({ "Turn a knob to see what it is doing at that position.", Style::small });
     }
-    const auto old = nowText.getHeight();
-    nowText.setLines (lines);
-    if (nowText.heightFor (jmax (100, nowView.getWidth() - 14)) != old) resized();
+    log.insert (log.end(), s.turned.begin(), s.turned.end());
+    nowPlainText = RichText::toPlainText (log);
+    nowPanel.set (s);
 }
 
 void MainComponent::showCredits()
@@ -483,9 +543,11 @@ void MainComponent::showCredits()
     text->setMultiLine (true);
     text->setReadOnly (true);
     text->setCaretVisible (false);
-    text->setFont (FontOptions (15.0f));
+    text->setScrollToShowCursor (false); // begin at the top
+    text->setFont (Type::font (15.5f));
+    text->setBorder ({ 14, 18, 14, 8 });
     text->setText (SoundLibrary::credits());
-    text->setSize (640, 480);
+    text->setSize (560, 480);
     DialogWindow::LaunchOptions o;
     o.content.setOwned (text);
     o.dialogTitle = "Credits";
@@ -509,82 +571,146 @@ void MainComponent::updateSize()
         return;
     seenPixels = pixels;
     pluginSize = size;
-    container->setBounds (gap, barHeight, size.x, size.y);
 
     // Grow the window when the plugin needs more room; never shrink one the user has made bigger
-    const auto w = jmax (getWidth(), gap * 3 + size.x + sideWidth);
-    const auto h = jmax (getHeight(), barHeight + size.y + gap);
+    const auto screen = Desktop::getInstance().getDisplays().getDisplayForRect (getScreenBounds())->userBounds.toNearestInt();
+    const auto w = jmax (getWidth(), neededWidth (false), jmin (neededWidth (true), screen.getWidth() - 40));
+    const auto h = jmax (getHeight(), neededHeight());
     if (w != getWidth() || h != getHeight())
+    {
         setSize (w, h);
+        if (auto* window = getTopLevelComponent(); window != nullptr && window != this && ! screen.contains (window->getBounds())) // keep it on the screen
+            window->setTopLeftPosition (jmax (screen.getX(), jmin (window->getX(), screen.getRight() - window->getWidth())),
+                                        jmax (screen.getY() + 32, jmin (window->getY(), screen.getBottom() - window->getHeight())));
+    }
     else
         resized();
 }
 
-void MainComponent::paint (Graphics& g)
+int MainComponent::centreWidth() const       { return jmax (leastCentre, pluginSize.x); }
+bool MainComponent::controlsInOneRow() const { return centreWidth() >= 800; }
+
+int MainComponent::neededWidth (bool allColumns) const
 {
-    g.fillAll (Theme::page);
-    g.setColour (Colours::black.withAlpha (0.25f));
-    g.fillRect (gap, barHeight, pluginSize.x, pluginSize.y);
-    g.setColour (Theme::grid);
-    g.fillRect (explanations.getX(), explanations.getY() - 6, explanations.getWidth(), 1);
+    return allColumns ? centreWidth() + sidesTogether + 2 * 38 + 2 * 34 : centreWidth() + leastSide + 26 + 2 * 22;
+}
+
+int MainComponent::neededHeight() const
+{
+    return 20 + pickHeight + rowGap + pluginSize.y + rowGap + (controlsInOneRow() ? pickHeight : buttonHeight + 10 + pickHeight) + 18;
+}
+
+void MainComponent::paint (Graphics& g) { g.fillAll (Theme::page); }
+
+// Drawn over the rings and under the controls' own windows
+void MainComponent::paintOverChildren (Graphics& g)
+{
+    const auto hole = holeArea.toFloat();
+    if (messageTitle.isVisible())
+    {
+        g.setColour (Theme::accent.withAlpha (0.4f));
+        g.drawRect (hole.expanded (1.0f), 1.0f);
+    }
 }
 
 void MainComponent::resized()
 {
-    auto area = getLocalBounds().reduced (gap, 8);
-    auto row = area.removeFromTop (30);
-    pluginBox.setBounds (row.removeFromLeft (190));
-    row.removeFromLeft (4);
-    browseButton.setBounds (row.removeFromLeft (60));
-    row.removeFromLeft (4);
-    scanButton.setBounds (row.removeFromLeft (100));
-    creditsButton.setBounds (row.removeFromRight (70));
-    area.removeFromTop (4);
-    row = area.removeFromTop (30);
-    playButton.setBounds (row.removeFromLeft (60));
-    row.removeFromLeft (4);
-    throughButton.setBounds (row.removeFromLeft (126));
+    rings.setBounds (getLocalBounds());
+    const auto gap = gapFor (getWidth()), centre = centreWidth();
+    auto area = getLocalBounds().reduced (edgeFor (getWidth()), 0).withTrimmedTop (20).withTrimmedBottom (18);
+
+    // Three columns, or two in a narrow window: then the left one becomes a tab on the right
+    const auto sides = area.getWidth() - centre - 2 * gap;
+    const auto narrow = sides < leastSides;
+    auto left = narrow ? juce::Rectangle<int>() : area.removeFromLeft (roundToInt (sides * 0.41));
+    if (! narrow) area.removeFromLeft (gap);
+    auto middle = area.removeFromLeft (centre);
+    area.removeFromLeft (gap);
+    auto right = area;
+
+    title.setVisible (! narrow);
+    if (narrow)
+    {
+        explanations.setNowPanel (&nowPanel);
+    }
+    else
+    {
+        if (nowPanel.getParentComponent() != this)
+        {
+            explanations.setNowPanel (nullptr);
+            addAndMakeVisible (nowPanel);
+        }
+        title.setBounds (left.removeFromTop (pickHeight));
+        left.removeFromTop (rowGap);
+        nowPanel.setBounds (left);
+    }
+
+    // Middle: choosing, the plugin, listening
+    auto row = middle.removeFromTop (pickHeight);
+    scanButton.setBounds (row.removeFromRight (scanButton.idealWidth()));
+    row.removeFromRight (8);
+    browseButton.setBounds (row.removeFromRight (browseButton.idealWidth()));
+    row.removeFromRight (8);
+    pluginBox.setBounds (row);
+    middle.removeFromTop (rowGap);
+    holeArea = middle.removeFromTop (pluginSize.y).withSizeKeepingCentre (pluginSize.x, pluginSize.y);
+    if (container != nullptr) container->setBounds (holeArea);
+    rings.setCentre (holeArea.toFloat().getCentre());
+
+    middle.removeFromTop (rowGap);
+    const auto one = controlsInOneRow();
+    row = middle.removeFromTop (one ? pickHeight : buttonHeight);
+    const auto fit = [&] (juce::Rectangle<int> r) { return r.withSizeKeepingCentre (r.getWidth(), buttonHeight); };
+    playButton.setBounds (fit (row.removeFromLeft (66)));
     row.removeFromLeft (8);
-    auto volume = row.removeFromRight (230);
-    volumeLabel.setBounds (volume.removeFromLeft (62));
-    volumeSlider.setBounds (volume);
-    soundBox.setBounds (row.withTrimmedRight (6));
-    area.removeFromTop (2);
-    statusLabel.setBounds (area.removeFromTop (24));
-    if (container != nullptr)
-        container->setBounds (gap, barHeight, pluginSize.x, pluginSize.y);
+    throughButton.setBounds (fit (row.removeFromLeft (130)));
+    auto volume = row.removeFromRight (one ? 250 : jmin (250, row.getWidth() - 14));
+    volumeLabel.setBounds (fit (volume.removeFromLeft (54)));
+    volumeSlider.setBounds (fit (volume));
+    if (one)
+        soundBox.setBounds (row.reduced (16, 0));
+    else
+    {
+        middle.removeFromTop (10);
+        soundBox.setBounds (middle.removeFromTop (pickHeight));
+    }
 
-    auto message = juce::Rectangle<int> (gap, barHeight, pluginSize.x, pluginSize.y).reduced (16);
-    messageTitle.setBounds (message.removeFromTop (56));
-    messageText.setBounds (message.removeFromTop (100));
-    reloadButton.setBounds (message.removeFromTop (36).withWidth (jmin (200, message.getWidth())));
+    auto message = holeArea.reduced (22, 20);
+    const auto titleHeight = jlimit (36, 110, (int) std::ceil (Type::width (messageTitle.getFont(), messageTitle.getText()) / (float) jmax (1, message.getWidth() - 12)) * 36 + 6);
+    messageTitle.setBounds (message.removeFromTop (titleHeight));
+    AttributedString words;
+    words.append (messageText.getText(), messageText.getFont());
+    TextLayout layout;
+    layout.createLayout (words, (float) jmax (40, message.getWidth() - 12));
+    messageText.setBounds (message.removeFromTop (jmin (jmax (40, message.getHeight() - 90), (int) std::ceil (layout.getHeight()) + 14)));
+    message.removeFromLeft (5); // in line with the text
     message.removeFromTop (8);
-    freshButton.setBounds (message.removeFromTop (36).withWidth (jmin (240, message.getWidth())));
+    reloadButton.setBounds (message.removeFromTop (buttonHeight).withWidth (reloadButton.idealWidth()));
+    message.removeFromTop (8);
+    freshButton.setBounds (message.removeFromTop (buttonHeight).withWidth (freshButton.idealWidth()));
 
-    auto side = getLocalBounds().withTrimmedTop (barHeight).withTrimmedBottom (gap).withTrimmedRight (gap)
-                                .withTrimmedLeft (gap * 2 + pluginSize.x);
+    // Right: the explanations, with what to show in them at the bottom
+    auto foot = right.removeFromBottom (footHeight);
+    for (auto* b : { &detailsButton, &graphsButton, &tinyButton })
+    {
+        b->setBounds (foot.removeFromLeft (b->idealWidth() + 1));
+        foot.removeFromLeft (22);
+    }
+    creditsButton.setBounds (foot.removeFromRight (creditsButton.idealWidth() + 1));
+    right.removeFromBottom (10);
     if (progressBar.isVisible())
     {
-        progressLabel.setBounds (side.removeFromTop (24));
-        auto line = side.removeFromTop (28);
-        cancelButton.setBounds (line.removeFromRight (80));
-        line.removeFromRight (6);
-        progressBar.setBounds (line);
-        side.removeFromTop (8);
+        auto card = right.removeFromBottom (74);
+        right.removeFromBottom (12);
+        progressCard.setBounds (card);
+        card.reduce (14, 9);
+        auto line = card.removeFromTop (36);
+        cancelButton.setBounds (line.removeFromRight (cancelButton.idealWidth()));
+        line.removeFromRight (10);
+        progressLabel.setBounds (line);
+        progressBar.setBounds (card.removeFromBottom (12));
     }
-    side.removeFromTop (6);
-    const auto textWidth = jmax (100, side.getWidth() - 14), wanted = nowText.heightFor (textWidth);
-    nowText.setSize (textWidth, wanted);
-    nowView.setBounds (side.removeFromTop (jmin (wanted, side.getHeight() * 2 / 5)));
-    side.removeFromTop (8);
-    auto buttons = side.removeFromTop (26);
-    detailsButton.setBounds (buttons.removeFromLeft (90));
-    buttons.removeFromLeft (4);
-    graphsButton.setBounds (buttons.removeFromLeft (90));
-    buttons.removeFromLeft (4);
-    tinyButton.setBounds (buttons.removeFromLeft (110));
-    side.removeFromTop (10);
-    explanations.setBounds (side);
+    explanations.setBounds (right);
     repaint();
 }
 
@@ -626,13 +752,13 @@ void MainComponent::writeLog()
     }
     o->setProperty ("command", lastCommand.upToFirstOccurrenceOf (" ", false, false).getIntValue());
     o->setProperty ("playing", playButton.getToggleState());
-    o->setProperty ("tip", nowText.getMeaningAt (tipPosition));
+    o->setProperty ("tip", nowPanel.getMeaningAt (tipPosition));
     o->setProperty ("scanning", job.isScanning());
     o->setProperty ("hasScan", scan.result != nullptr);
     o->setProperty ("scanDate", scan.result != nullptr ? scan.result->date : String());
     o->setProperty ("progress", progressLabel.getText());
     o->setProperty ("scanButton", scanButton.getButtonText());
-    o->setProperty ("now", nowText.getPlainText());
+    o->setProperty ("now", nowPlainText);
     o->setProperty ("summaries", summariesDone);
     o->setProperty ("summaryBusy", step != SummaryStep::nothing);
     o->setProperty ("explanations", explanations.getPlainText());
@@ -668,7 +794,23 @@ void MainComponent::runTestCommands()
     else if (what == "tip")     tipPosition = { parts[2].getFloatValue(), parts[3].getFloatValue() };
     else if (what == "credits") showCredits();
     else if (what == "sound")   soundBox.setSelectedId (parts[2].getIntValue());
-    else if (what == "scroll")  explanations.setViewPosition (0, parts[2].getIntValue());
+    else if (what == "tab")     explanations.setTab ((ExplanationView::Tab) parts[2].getIntValue());
+    else if (what == "menu")    (parts[2].getIntValue() == 0 ? pluginBox : soundBox).showPopup();
+    else if (what == "tipimage") // draws the box with a term's meaning into a picture beside the log
+    {
+        const auto meaning = nowPanel.getMeaningAt (tipPosition);
+        auto& look = getLookAndFeel();
+        const auto size = look.getTooltipBounds (meaning, {}, { 0, 0, 2000, 2000 });
+        Image image (Image::RGB, jmax (1, size.getWidth()), jmax (1, size.getHeight()), true);
+        {
+            Graphics g (image);
+            look.drawTooltip (g, meaning, size.getWidth(), size.getHeight());
+        }
+        FileOutputStream out (options.log.withFileExtension ("png"));
+        PNGImageFormat().writeImageToStream (image, out);
+    }
+    else if (what == "knob")    explanations.selectKnob (parts[2].getIntValue());
+    else if (what == "size")    getTopLevelComponent()->setSize (parts[2].getIntValue(), parts[3].getIntValue());
     else if (what == "quit")    JUCEApplicationBase::quit();
 }
 
@@ -679,6 +821,7 @@ MainWindow::MainWindow (MainComponent::Options o)
     setUsingNativeTitleBar (true);
     setContentOwned (new MainComponent (std::move (o)), true);
     setResizable (true, false);
+    setResizeLimits (820, 480, 10000, 10000);
     centreWithSize (getWidth(), getHeight());
     setVisible (true);
 }

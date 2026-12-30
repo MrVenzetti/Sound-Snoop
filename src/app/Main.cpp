@@ -26,6 +26,10 @@ public:
             return;
         }
 
+        fonts = std::make_unique<Type::Library>();
+        look = std::make_unique<SonarLook>();
+        LookAndFeel::setDefaultLookAndFeel (look.get());
+
         MainComponent::Options o;
         o.plugin = value ("--plugin");
         o.separateWindow = args.containsOption ("--separate-window");
@@ -38,9 +42,14 @@ public:
     {
         window.reset();
         live.reset();
+        LookAndFeel::setDefaultLookAndFeel (nullptr);
+        look.reset();
+        fonts.reset();
     }
 
 private:
+    std::unique_ptr<Type::Library> fonts;
+    std::unique_ptr<SonarLook> look;
     std::unique_ptr<MainWindow> window;
     std::unique_ptr<LiveProcess> live;
 };
