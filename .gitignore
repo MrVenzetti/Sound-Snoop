@@ -1,0 +1,12 @@
+# Downloaded tools and build output
+/third_party/
+/build/
+/dist/
+.vs/
+
+# Never publish plugins, or saved plugin settings and scans (they may hold licence details)
+*.vst3
+*.vstpreset
+*.pluginstate
+*.scan
+Sound Snoop data/
