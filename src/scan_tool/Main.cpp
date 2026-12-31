@@ -2,6 +2,7 @@
 // (every .cpp in src/scan_tool/effects is built in).
 #include "../scan/CodeEffect.h"
 #include "../scan/Explain.h"
+#include "../scan/Focus.h"
 #include "../scan/Scan.h"
 
 #include <juce_events/juce_events.h>
@@ -18,6 +19,28 @@ static bool saveTexts (const File& json, const ScanResult& r)
     const auto e = explain (r);
     return json.withFileExtension ("txt").replaceWithText (e.toGlance())
         && json.getSiblingFile (json.getFileNameWithoutExtension() + " details.txt").replaceWithText (e.toText());
+}
+
+// The left side of the app as text
+static void printPanel (const ScanResult& r)
+{
+    const auto show = [&] (const String& title, const Measurement& m)
+    {
+        print (title);
+        const auto now = panelNow (m, r.variation);
+        for (auto& x : now.readings) print ("    " + x.label.paddedRight (' ', 28) + (x.text + " " + x.unit).trimEnd());
+        if (now.readings.empty())        print ("    (no figures)");
+        print ("    Frequency response graph: " + String (now.response ? "shown" : "not shown"));
+        if (now.unchanged.isNotEmpty())  print ("    No change: " + now.unchanged);
+        if (now.unmeasured.isNotEmpty()) print ("    Couldn't measure: " + now.unmeasured);
+        if (now.levelFollowsTone)        print ("    Changes only through the EQ: level");
+        if (now.left.isNotEmpty())       print ("    Also changes: " + now.left);
+    };
+    print (r.name);
+    print ("  Headline after the scan:      " + explain (r).focus);
+    print ("  Headline before the scan:     " + focusSoFar (r.atStart, {}));
+    show ("  At the starting settings", r.atStart);
+    if (r.workingFound && ! r.workingIsStart) show ("  Where the main effect clearly works", r.atWorking);
 }
 
 int main (int argc, char* argv[])
@@ -98,6 +121,14 @@ int main (int argc, char* argv[])
         return 0;
     }
 
+    if (const auto saved = value ("--panel"); saved.isNotEmpty()) // the left side of the app, from a saved scan
+    {
+        const auto r = ScanResult::fromVar (JSON::parse (file (saved)));
+        if (r.settings.empty()) { print ("ERROR no scan in " + file (saved).getFullPathName()); return 1; }
+        printPanel (r);
+        return 0;
+    }
+
     if (const auto saved = value ("--check-saving"); saved.isNotEmpty()) // small file and dropped pairs must give the same text
     {
         auto r = ScanResult::fromVar (JSON::parse (file (saved)));
@@ -113,6 +144,7 @@ int main (int argc, char* argv[])
     }
 
     print ("ScanTool --list | --measure=TARGET [--set=0:0.5,1:1] | --scan=TARGET --out=FILE.json [--workers=N]");
+    print ("ScanTool --explain=FILE.json (writes the texts again) | --panel=FILE.json (prints the left side of the app)");
     print ("TARGET is code:Name or \"C:\\path\\plugin.vst3\"");
     return 0;
 }

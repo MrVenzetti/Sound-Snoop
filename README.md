@@ -47,8 +47,9 @@ Some PCs have Smart App Control or company rules that block unsigned programs wi
    - **Details:** all measurements and how each setting was tested.
    - **Graphs:** the same as pictures (on from the start). The dashed line is where the setting is now.
    - **Tiny changes:** changes probably too small to hear.
-6. **Change a setting:** the left side shows what it does at that position, and the right side switches to that setting. "Whole plugin now" updates when you stop turning. In a narrow window the left side becomes the tab **Now**.
-7. **Hover over a dotted word** to see what it means.
+6. **Read the left side:** the headline says what kind of plugin this is, judged from the whole scan (before a scan it is a first guess). Below it are the figures at the current settings, for rebuilding the sound with other plugins, such as a threshold, a ratio or an EQ frequency. A small line lists what was checked and doesn't change, or couldn't be measured.
+7. **Change a setting:** the left side shows what it does at that position, and the right side switches to that setting. "Whole plugin now" updates when you stop turning. In a narrow window the left side becomes the tab **Now**.
+8. **Hover over a dotted word** to see what it means.
 
 Scans are remembered. **Scan again** makes a new one and says whether it matches the last.
 

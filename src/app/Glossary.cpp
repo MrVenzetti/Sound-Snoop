@@ -43,7 +43,7 @@ const Term terms[]
     { "cents|cent", "Tiny steps of pitch. 100 cents is one piano key." },
     { "peak to peak", "Measured from the lowest to the highest point of the movement." },
     { "relative to the direct sound|direct sound", "The original sound that arrives first, before any repeats or reverb." },
-    { "clipping|clips", "Cutting off the tops of sound waves that are too loud. It adds a harsh, crunchy sound." },
+    { "clipping|clips|clipper", "Cutting off the tops of sound waves that are too loud. It adds a harsh, crunchy sound." },
 
     // Distortion and noise
     { "digital-style distortion|inharmonic distortion|inharmonic components|inharmonic", "Added tones that don't fit the note being played. It can sound metallic or broken." },
@@ -72,7 +72,7 @@ const Term terms[]
     { "low-cut", "Removes the lows below a certain pitch. The same as a high-pass filter." },
     { "cutoff", "The pitch where a filter starts to remove sound." },
     { "(-3 dB|-3 dB point", "The usual way to mark where a filter starts: the pitch where it has turned the sound down by 3 dB." },
-    { "dB/octave", "How steeply a filter removes sound. A higher number means a sharper edge." },
+    { "dB/octave|slope", "How steeply a filter removes sound. A higher number means a sharper edge." },
     { "passband", "The range of pitches a filter lets through." },
     { "attenuation", "Turning something down." },
     { "filter modulation", "A filter that moves by itself, like a slow wah-wah." },

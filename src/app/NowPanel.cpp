@@ -7,7 +7,7 @@ using Style = RichText::Style;
 NowPanel::NowPanel()
     : status (column.add (new RichText(), 6)), headline (column.add (new RichText(), 6)), message (column.add (new RichText(), 6)),
       glance (column.add (new RichText(), 2)), note (column.add (new RichText(), 8)),
-      scales { &column.add (new ScaleView(), 6), &column.add (new ScaleView(), 6), &column.add (new ScaleView(), 6), &column.add (new ScaleView(), 16) },
+      scales (addScales()), checks (column.add (new RichText(), 16)),
       turned (column.add (new RichText(), 14))
 {
     turned.rules = Theme::line;
@@ -15,6 +15,13 @@ NowPanel::NowPanel()
     more = &column.add (new RichText());
     addAndMakeVisible (column);
     set ({});
+}
+
+std::array<ScaleView*, PanelNow::most> NowPanel::addScales()
+{
+    std::array<ScaleView*, PanelNow::most> all;
+    for (auto& s : all) s = &column.add (new ScaleView());
+    return all;
 }
 
 void NowPanel::setStatus (const StringArray& parts)
@@ -34,11 +41,14 @@ void NowPanel::set (const State& s)
     show (note, s.note.isEmpty() ? Lines() : Lines { { s.note, Style::small } });
     show (turned, s.turned);
     show (*more, s.more);
+    const auto many = s.readings.size() > 4;
     for (size_t i = 0; i < scales.size(); ++i)
     {
         scales[i]->setVisible (i < s.readings.size());
-        if (i < s.readings.size()) scales[i]->setReading (s.readings[i]);
+        scales[i]->gapAfter = i + 1 == s.readings.size() ? 12 : many ? 2 : 6;
+        if (i < s.readings.size()) { scales[i]->setReading (s.readings[i], many); scales[i]->resized(); }
     }
+    show (checks, s.checks);
     graph->setVisible (s.graph.has_value());
     if (s.graph) graph->setGraph (*s.graph);
     column.stack();

@@ -85,13 +85,14 @@ class ScaleView final : public Block
 {
 public:
     ScaleView();
-    void setReading (const NowReading&);
-    int heightFor (int) override             { return 52; }
+    void setReading (const NowReading&, bool small); // small = there are many
+    int heightFor (int) override             { return small ? 41 : 52; }
     void paint (juce::Graphics&) override;
     void resized() override;
 
 private:
     NowReading reading;
+    bool small = false;
     RichText label;
 };
 

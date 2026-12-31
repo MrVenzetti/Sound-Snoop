@@ -263,7 +263,7 @@ void GraphView::resized()
 
 float GraphView::xFor (double x) const
 {
-    if (graph.overFrequency) return plot.getX() + plot.getWidth() * (float) (std::log (x / 40.0) / std::log (400.0));
+    if (graph.overFrequency) return plot.getX() + plot.getWidth() * (float) (std::log (x / 40.0) / std::log (500.0));
     return plot.getX() + plot.getWidth() * (float) (x / 100.0);
 }
 
@@ -382,26 +382,28 @@ void GraphView::mouseExit (const MouseEvent&)
 //==============================================================================
 ScaleView::ScaleView() { addAndMakeVisible (label); }
 
-void ScaleView::setReading (const NowReading& r)
+void ScaleView::setReading (const NowReading& r, bool isSmall)
 {
     reading = r;
+    small = isSmall;
     label.setLines ({ { r.label, RichText::Style::soft } });
     repaint();
 }
 
-void ScaleView::resized() { label.setBounds (0, 12, getWidth() - 110, 26); }
+void ScaleView::resized() { label.setBounds (0, small ? 7 : 12, getWidth() - 110, 26); }
 
 void ScaleView::paint (Graphics& g)
 {
     const auto w = (float) getWidth(), base = (float) getHeight() - 7.0f;
-    const auto number = Type::font (30.0f, Type::light, -0.03f), unit = Type::font (14.0f);
+    const auto number = Type::font (small ? 23.0f : 30.0f, Type::light, -0.03f), unit = Type::font (14.0f);
     const auto unitWidth = Type::width (unit, reading.unit);
     g.setColour (Theme::softInk);
     g.setFont (unit);
-    g.drawSingleLineText (reading.unit, roundToInt (w - unitWidth), roundToInt (base) - 12);
+    const auto line = roundToInt (base) - (small ? 10 : 12);
+    g.drawSingleLineText (reading.unit, roundToInt (w - unitWidth), line);
     g.setColour (Theme::ink);
     g.setFont (number);
-    g.drawSingleLineText (reading.text, roundToInt (w - unitWidth - 5.0f - Type::width (number, reading.text)), roundToInt (base) - 12);
+    g.drawSingleLineText (reading.text, roundToInt (w - unitWidth - (reading.unit.isEmpty() ? 0.0f : 5.0f) - Type::width (number, reading.text)), line);
 
     g.setColour (Theme::accent.withAlpha (0.25f));
     g.fillRect (0.0f, base, w, 1.0f);

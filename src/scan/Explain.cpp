@@ -1,4 +1,5 @@
 #include "Explain.h"
+#include "Focus.h"
 #include "Judge.h"
 
 #include <set>
@@ -131,6 +132,51 @@ Dynamics dynamicsOf (const Measurement& m)
     return d;
 }
 
+// Readings for the left side of the app, in the same words and with the same rounding as the sentences
+String signedNumber (double v) { return number (v) == "0" ? String ("0") : (v < 0 ? "-" : "+") + number (v); }
+NowReading change (const String& label, double v, double most)            { return { label, "dB", signedNumber (v), v, -most, most, true }; }
+NowReading amount (const String& label, const String& shown, double v, double low, double high) // shown = "4.5 kHz"
+{
+    return { label, shown.fromLastOccurrenceOf (" ", false, false), shown.upToLastOccurrenceOf (" ", false, false), v, low, high };
+}
+NowReading pitch (const String& label, double hz)                         { return amount (label, frequency (hz), std::log10 (jmax (20.0, hz)), std::log10 (20.0), std::log10 (20000.0)); }
+
+// What the same level curve says about a gate or expander
+struct Gating
+{
+    bool known = false;                      // the point where it opens lies inside the tested range
+    double low = 0, high = 0;                // dBFS: it opens somewhere between these. With a ratio, high is the threshold itself
+    double ratio = 0;                        // 3 = 1:3; 0 = too steep or too curved to read
+};
+
+Gating gatingOf (const Measurement& m)
+{
+    Gating x;
+    if (gateOf (m) < 1.0 || compressionOf (m) > 0) return x;
+    std::array<double, 11> g {};
+    for (int i = 0; i <= 10; ++i) g[(size_t) i] = m["curve_" + two (i)];
+    const auto open = *std::max_element (g.begin(), g.end());
+    const auto lost = [&] (int i) { return open - g[(size_t) i]; };
+    const auto level = [] (int i) { return -60.0 + 6.0 * i; };
+    int lowest = (int) std::distance (g.begin(), std::max_element (g.begin(), g.end()));
+    while (lowest > 0 && lost (lowest - 1) < 0.5) --lowest;          // the lowest level that still passes untouched
+    if (lowest == 0) return x;
+    x.known = true;
+    x.low = level (lowest - 1);
+    x.high = level (lowest);
+    if (lowest >= 3)
+    {
+        const auto first = lost (lowest - 2) - lost (lowest - 1), second = lost (lowest - 3) - lost (lowest - 2);
+        if (first >= 1.0 && std::abs (first - second) < 0.1 * first) // a straight line, so one ratio fits
+            if (const auto threshold = level (lowest - 1) + 6.0 * lost (lowest - 1) / first; threshold <= x.high + 0.5)
+            {
+                x.high = threshold;
+                x.ratio = 1.0 + first / 6.0;
+            }
+    }
+    return x;
+}
+
 String ratioText (double ratio) { return ratio <= 0 || ratio > 20.0 ? String ("inf:1") : number (ratio) + ":1"; }
 
 //==============================================================================
@@ -174,6 +220,16 @@ public:
         prepareTone();
         volumeAndCompression();
         tone();
+        // No level "outside the EQ" when the EQ itself can't be told
+        if (wording == Wording::comparedWithDry && unsure.response)
+            for (auto& f : found)
+                if (f.kind == "volume" && f.text.startsWith ("Level of the part the EQ leaves alone"))
+                {
+                    const auto change2 = points.back()->operator[] ("voice_gain_m");
+                    levelFollowsTone = false;
+                    f.text = f.text.fromFirstOccurrenceOf (". ", false, false);
+                    f.figures = { change ("Level (voice test)", change2, 40) };
+                }
         distortion();
         stereo();
         noise();
@@ -186,13 +242,9 @@ public:
         return found;
     }
 
-    // Volume change of low-level and high-level input at the last point, as the sentences state it
-    std::pair<double, double> levels()
-    {
-        prepareTone();
-        const auto q = gain ("q"), l = gain ("l");
-        return { q.back() - q.front(), l.back() - l.front() };
-    }
+    // What the rules looked at but couldn't judge. Not the same as "no change"
+    struct Unsure { bool reduction = false, thd = false, level = false, response = false; } unsure;
+    bool levelFollowsTone = false;           // the level only changes because the EQ takes or adds something
 
 private:
     std::vector<const Measurement*> points;
@@ -209,8 +261,11 @@ private:
 
     void add (const String& kind, double weight, bool tiny, const String& text, const String& effect, const String& brief = {})
     {
-        found.push_back ({ kind, text, effect, weight, tiny, brief });
+        found.push_back ({ kind, text, effect, weight, tiny, brief, {} });
     }
+
+    // Puts a figure from the sentence that was just added on the left side of the app
+    void figure (const NowReading& r) { if (wording == Wording::comparedWithDry) found.back().figures.push_back (r); }
 
     String fromTo (const String& a, const String& b) const { return a + " to " + b; }
 
@@ -391,8 +446,9 @@ private:
             else if (there.hard)  t << "threshold about " << roundToInt (there.threshold) << " dBFS, ";
             else                  t << "1 dB of reduction at about " << roundToInt (there.threshold) << " dBFS, ";
             t << (there.hard ? "ratio " + ratioText (there.ratio) + (there.ratio <= 0 || there.ratio > 20.0 ? " (limiting)" : "") + (there.holdsTo < 0 ? " up to " + String (roundToInt (there.holdsTo)) + " dBFS input" : String()) : "no fixed ratio (steepest part " + ratioText (there.ratio) + ")");
-            if (source["comp_release"] > 0)
-                t << ", attack " << (source["comp_attack"] < 2.0 ? String ("under 2 ms") : "about " + milliseconds (source["comp_attack"])) << ", release about " << milliseconds (source["comp_release"]);
+            const auto timed = source["comp_release"] > 0, attackTimed = timed && source["comp_attack"] >= 0; // -1 = couldn't be measured
+            if (attackTimed) t << ", attack " << (source["comp_attack"] < 2.0 ? String ("under 2 ms") : "about " + milliseconds (source["comp_attack"]));
+            if (timed)       t << ", release about " << milliseconds (source["comp_release"]);
             t << ".";
 
             if (wording == Wording::journey)
@@ -431,8 +487,21 @@ private:
             }
             if (someClipped && clipped (points.size() - 1)) brief << ", clips above " << roundToInt (travel[i] * 100.0f) << "%";
             add ("compression", std::abs (path.change()) * 1.5, std::abs (path.change()) < 0.5, t, ! more ? "less gain reduction" : there.hard && there.ratio <= 0 ? "limiting" : "compression", brief);
+            figure (amount ("Gain reduction", dB (path.top), path.top, 0, 30));
+            if (! there.known) figure ({ "Threshold", "dBFS", "< -54", -60, -60, 0 });
+            else               figure ({ there.hard ? "Threshold" : "1 dB of GR at", "dBFS", String (roundToInt (there.threshold)), there.threshold, -60, 0 });
+            if (there.hard)    figure ({ "Ratio", "", ratioText (there.ratio), there.ratio <= 0 ? 20.0 : there.ratio, 1, 20 });
+            if (attackTimed)   figure (source["comp_attack"] < 2.0 ? NowReading { "Attack", "ms", "< 2", 0, 0, 100 } : amount ("Attack", milliseconds (source["comp_attack"]), source["comp_attack"], 0, 100));
+            if (timed)         figure (amount ("Release", milliseconds (source["comp_release"]), source["comp_release"], 0, 1000));
 
             // The level that comes with it
+            // What a make-up gain puts back is enough: the loud parts follow from it and the threshold and ratio
+            const auto parts = [&] (bool both)
+            {
+                if (q.change() > 0.5) { figure (change (both ? "Gain" : "Make-up gain", q.change(), 40)); return; }
+                if (q.change() < -0.5) figure (change ("Quiet parts", q.change(), 40));
+                if (std::abs (l.change()) >= 0.5) figure (change ("Loud parts", l.change(), 40));
+            };
             if (jmax (std::abs (q.change()), std::abs (l.change())) >= 0.5)
             {
                 const auto both = q.change() * l.change() > 0 && jmin (std::abs (q.change()), std::abs (l.change())) >= jmax (6.0, 0.4 * jmax (std::abs (q.change()), std::abs (l.change())));
@@ -441,6 +510,7 @@ private:
                      + (wording == Wording::journey && (*points[0])["gain_m"] < -50.0 ? " At 0% the output is nearly silent (" + String (roundToInt ((*points[0])["gain_m"])) + " dB)." : ""),
                      q.change() > 0.5 ? (both ? "gain" : "make-up gain") : "",
                      ! both && q.change() >= 1.0 ? "quiet parts " + signedDb (q.change()) + ", loud parts " + signedDb (l.change()) : String());
+                parts (both);
             }
         }
         else
@@ -458,20 +528,36 @@ private:
             double toneSize = 0;
             for (auto x : toneChange[(size_t) volume.at]) toneSize = jmax (toneSize, std::abs (x));
             const auto voiceThere = series ("voice_gain_m")[(size_t) (size >= 0.5 ? volume.at : voice.at)] - voice.first;
+            const auto parts = [&] (int at)
+            {
+                const auto one = [&] (const char* label, const std::vector<double>& v) { if (const auto c = v[(size_t) at] - v[0]; std::abs (c) >= 0.5) figure (change (label, c, 40)); };
+                one ("Quiet parts", quiet);
+                one ("Loud parts", loud);
+            };
 
             if (pitchMoves || filteredAtStart)
             {
-                if (std::abs (voice.change()) >= 0.5)
-                    add ("volume", std::abs (voice.change()) * 0.5, false, "Level of the voice recording: " + signedDb (voice.change()) + "." + where (voice), "");
+                unsure.level = std::abs (voice.change()) < 0.5;
+                if (! unsure.level)
+                {
+                    add ("volume", std::abs (voice.change()) * 0.5, false, "Level of the voice recording: " + signedDb (voice.change()) + "." + where (voice), "", "Level " + signedDb (voice.change()) + " (voice test)");
+                    figure (change ("Level (voice test)", voice.change(), 40));
+                }
             }
             else if (echoes && size < 1.2)
             {
                 // The volume test compares moment by moment and misses the repeats, but the voice test hears them
                 if (std::abs (voice.change()) >= 0.3)
+                {
                     add ("volume", std::abs (voice.change()) * 0.5, std::abs (voice.change()) < 0.5, "Total level including the " + String (std::any_of (points.begin(), points.end(), [] (auto* m) { return (*m)["reverb_m"] > (*m)["echo_m"]; }) ? "reverb" : "repeats") + ": " + signedDb (voice.change()) + " (voice recording)." + where (voice), "");
+                    figure (change ("Total level", voice.change(), 40));
+                }
             }
             else if (size < 0.5 && std::abs (flat.change()) >= 1.0)
-                add ("volume", std::abs (flat.change()) * 0.7, false, "High-level input (-12 dBFS RMS): " + each (loud, flat.at) + ", low-level input (-42 dBFS): " + each (quiet, flat.at) + ". That is saturation, not timed gain reduction." + where (flat), "gain");
+            {
+                add ("volume", std::abs (flat.change()) * 0.7, false, "High-level input (-12 dBFS RMS): " + each (loud, flat.at) + ", low-level input (-42 dBFS): " + each (quiet, flat.at) + (gateOf (*points[(size_t) flat.at]) >= 1.0 ? ". That is the gating." : ". That is saturation, not timed gain reduction.") + where (flat), "gain");
+                parts (flat.at);
+            }
             else if (toneSize >= 6.0 && std::abs (voiceThere) >= 1.0 && (size < 0.5 || voiceThere * volume.change() < 0 || std::abs (std::abs (voiceThere) - size) > 1.5))
             {
                 // With a strong tone change, "louder" depends on which part you listen to
@@ -484,6 +570,8 @@ private:
                 }
                 t << "Level of the voice recording: " << signedDb (voiceThere) << ".";
                 add ("volume", jmax (0.6, 0.5 * std::abs (voiceThere)), false, t, "");
+                levelFollowsTone = size < 0.5;
+                if (! levelFollowsTone) figure (change ("Level outside the EQ", volume.change(), 40));
             }
             else if (size >= jmax (0.05, wobbleOf ("gain_m")))
             {
@@ -504,14 +592,35 @@ private:
                     if ((*m)["trem_m"] > 0.5 || (*m)["pan_m"] > 0.5) blur = jmax (blur, 0.25 * jmax ((*m)["trem_m"], (*m)["pan_m"]));
                 if (size < blur) t << " This may only be the modulation disturbing the measurement.";
                 add ("volume", size, size < jmax (0.5, blur) || (besideBalance && size < 1.0), t, besideBalance ? "" : "gain", besideBalance ? String() : signedDb (volume.change()) + " gain");
+                if (std::abs (gap[(size_t) volume.at]) >= 1.0) parts (volume.at);
+                else                                          figure (change ("Gain", volume.change(), 40));
             }
+            else
+                unsure.level = size >= 0.5; // no more than the level moves by itself
+
+            // Squashing that the rules above didn't accept as gain reduction, though something is there
+            const auto& m = *points.back();
+            const auto repeats = [&] (double from) { return m["echo_m"] > from || m["reverb_m"] > from; };
+            const auto hidden = m["comp"] >= 0.5 && compressionOf (m) <= 0.0 && m["comp_noise"] >= 0.15 * m["comp"]
+                && (repeats (-50.0) || m["trem_m"] > 1.0 || (m["comp"] < 1.0 && m["trem_m"] > 0.3) || (pitchMoves && m["comp_noise"] < 1.0));
+            unsure.reduction = hidden || std::abs (squash.change()) >= 0.5;
         }
 
         const auto gate = shapeOf (series ([] (const Measurement& m) { return gateOf (m); }));
         if (std::abs (gate.change()) >= 1.0)
+        {
+            const auto g = gatingOf (*points.back());
+            String opens;
+            if (wording == Wording::comparedWithDry && g.known)
+                opens = g.ratio > 0 ? " Threshold about " + String (roundToInt (g.high)) + " dBFS, ratio 1:" + number (g.ratio) + "."
+                                    : " Threshold between " + String (roundToInt (g.low)) + " and " + String (roundToInt (g.high)) + " dBFS.";
             add ("gate", std::abs (gate.change()), false,
                  String (gate.change() > 0 ? "Downward expansion (gating): " : "Less downward expansion (gating): ") + "the gain at -54 dBFS moves " + upTo() + dB (gate.change())
-                 + String (gate.change() > 0 ? " below" : " towards") + " the gain at -24 dBFS." + where (gate), "expander/gate", String (gate.change() > 0 ? "Gate/expander: up to " : "Less gating: ") + dB (gate.change()));
+                 + String (gate.change() > 0 ? " below" : " towards") + " the gain at -24 dBFS." + opens + where (gate), "expander/gate", String (gate.change() > 0 ? "Gate/expander: up to " : "Less gating: ") + dB (gate.change()));
+            if (g.known)     figure ({ "Gate threshold", "dBFS", g.ratio > 0 ? String (roundToInt (g.high)) : String (roundToInt (g.low)) + " to " + String (roundToInt (g.high)), g.high, -60, 0 });
+            if (g.ratio > 0) figure ({ "Gate ratio", "", "1:" + number (g.ratio), jmin (20.0, g.ratio), 1, 20 });
+            figure (change ("Gain at -54 vs -24 dBFS", -gate.change(), 60));
+        }
     }
 
     //==============================================================================
@@ -603,6 +712,22 @@ private:
         return String (high ? "high-cut" : "low-cut") + " at about " + frequency (crossing (a, d, 3.0)) + " (-3 dB"
              + (slope > 0 ? ", about " + String (slope) + " dB/octave" : String()) + "), reaching " + signedDb (a.amount) + " at " + frequency (bandFrequency (a.peak));
     }
+
+    // The same as figures
+    void figuresOf (const Area& a, const std::vector<double>& d)
+    {
+        const auto high = atTop (a);
+        if (atBottom (a) == high)
+            figure (change ("EQ at " + frequency (bandFrequency (a.peak)), a.amount, 20));
+        else if (! isCut (a, d))
+            figure (change ((isShelf (a, d) ? String (high ? "High shelf above " : "Low shelf below ") : String (high ? "EQ above " : "EQ below ")) + frequency (crossing (a, d, std::abs (a.amount) * 0.5)), a.amount, 20));
+        else
+        {
+            figure (pitch (high ? "High-cut at" : "Low-cut at", crossing (a, d, 3.0)));
+            if (const auto slope = slopeOf (a, d); slope > 0) figure (amount (high ? "High-cut slope" : "Low-cut slope", String (slope) + " dB/octave", slope, 0, 48));
+        }
+    }
+
     // Which part of the sound gets through at one position
     String passes (size_t i) const
     {
@@ -625,11 +750,34 @@ private:
         return "about " + frequency (low) + " to " + frequency (high);
     }
 
+    // A moving pitch blurs the finer test, but not the voice recording's octaves. Only a large change counts there
+    bool toneFromVoice()
+    {
+        size_t at = 0;
+        int band = 0;
+        double most = 0;
+        const auto changeOf = [&] (size_t i, int b) { const auto n = "voice_tone_m_" + String (b); return (*points[i])[n] - (*points[0])[n]; };
+        for (size_t i = 0; i < points.size(); ++i)
+            for (int b = 0; b < numVoiceBands; ++b)
+                if (std::abs (changeOf (i, b)) > std::abs (most)) { most = changeOf (i, b); at = i; band = b; }
+        if (std::abs (most) < 6.0) return false;
+        const auto around = frequency (125.0 * std::pow (2.0, band));
+        // Removing one end of the range and leaving the other alone is a filter
+        const auto high = most < 0 && band == numVoiceBands - 1 && changeOf (at, band - 1) < 0 && changeOf (at, 0) > -3.0;
+        const auto low = most < 0 && band == 0 && changeOf (at, 1) < 0 && changeOf (at, numVoiceBands - 1) > -3.0;
+        add ("voice tone", jmin (30.0, std::abs (most) * 0.9), false, "EQ: " + signedDb (most) + " around " + around + ", from the voice recording in whole octaves, because the pitch modulation blurs the finer test."
+             + (wording == Wording::journey ? " That is at " + place ((int) at) + "." : String()), high ? "low-pass filter" : low ? "high-pass filter" : most > 0 ? "EQ boost" : "EQ cut",
+             (high ? "Low-pass: " : low ? "High-pass: " : "EQ: ") + signedDb (most) + " around " + around + " (voice test)");
+        figure (change ("EQ at " + around + " (voice test)", most, 20));
+        return true;
+    }
+
     void tone()
     {
         if (pitchMoves)
         {
             add ("unsure", 0.1, true, "Pitch modulation is active, so small EQ and level changes can't be measured reliably here.", "");
+            unsure.response = ! toneFromVoice();
             return;
         }
         if (filteredAtStart)
@@ -652,6 +800,15 @@ private:
             if (compressionOf (*p) > 0.5 || (*p)["thd1k_m"] > 1.0)  doubt = jmax (doubt, 0.25);
             if ((*p)["sweep_m"] > 1.0)                              doubt = jmax (doubt, 2.0);
         }
+        // Repeats and reverb ripple most in the narrow areas below 80 Hz, so those follow the first one that can be trusted
+        bool rippled = false;
+        if (doubt >= 2.0 && std::any_of (points.begin(), points.end(), [] (auto* p) { return (*p)["echo_m"] > -40.0 || (*p)["reverb_m"] > -40.0; }))
+            for (auto& bands : toneChange)
+                for (size_t b = 0; b < 3; ++b)
+                {
+                    rippled = rippled || std::abs (bands[b] - bands[3]) >= 0.5;
+                    bands[b] = bands[3];
+                }
         size_t strongest = 0;
         double size = 0;
         std::vector<double> along;
@@ -664,12 +821,15 @@ private:
             if (top > size) { size = top; strongest = i; }
         }
         for (int b = 0; b < numBands; ++b) doubt = jmax (doubt, wobbleOf ("tone_m_" + two (b)));
+        unsure.response = size >= 0.5 || rippled;            // until there's a sentence about it
         if (size < doubt) return;
 
         auto s = shapeOf (along);
         if (s.at > (int) strongest) strongest = (size_t) s.at;
         auto areas = areasOf (toneChange[strongest], jmax (doubt, 0.3 * size));
         if (areas.empty()) return;
+        unsure.response = false;
+
 
         // A filter is described against the input, not against 0%, where it may already cut a little
         const auto againstInput = [&] (size_t i)
@@ -757,6 +917,7 @@ private:
         for (auto& x : areas) if (isCut (x, shape)) (atTop (x) ? highCut : lowCut) = true;
         const String effect = lowCut && highCut ? "band-pass filter" : highCut ? "low-pass filter" : lowCut ? "high-pass filter" : areas.size() == 1 && atBottom (areas[0]) != atTop (areas[0]) && isShelf (areas[0], shape) ? String (atTop (areas[0]) ? "high shelf" : "low shelf") : String (top < 3.0 ? "small EQ " : "EQ ") + (boost && cut ? "change" : boost ? "boost" : "cut");
         add ("tone", top * 0.9, tiny, t, effect, brief);
+        for (auto& x : areas) if (std::abs (x.amount) >= 0.5) figuresOf (x, shape);
     }
 
     //==============================================================================
@@ -808,16 +969,32 @@ private:
             }
             add ("distortion", jmin (30.0, size / 1.2) * (onlyOne ? 0.3 : 1.0), tiny, t + where (rises ? all : main) + steep, onlyOne ? "" : main.change() > 0 ? "distortion" : "less distortion",
                  onlyOne ? String() : rises ? "THD " + String (wording == Wording::journey ? "up to " : "") + percent (highest (m)) + above (all) : "less THD: " + fromTo (percent (main.first), percent (main.top)));
+
+            // At both levels, because that tells a gentle drive from a hard one. The higher one first
+            const auto atLevel = [&] (const char* level) { return jmax (m[String ("thd100_") + level], m[String ("thd1k_") + level]); };
+            const auto thd = [&] (const char* label, double v) { if (v >= 1.0) figure ({ label, "%", number (v), v, 0, 60 }); };
+            const auto loudFirst = atLevel ("l") >= atLevel ("m");
+            if (! loudFirst) thd ("THD at -20 dBFS", atLevel ("m"));
+            thd ("THD at -6 dBFS", atLevel ("l"));
+            if (loudFirst) thd ("THD at -20 dBFS", atLevel ("m"));
+            unsure.thd = tiny && pitchMoves;
         }
+        else
+            unsure.thd = size >= 1.0 || pitchMoves; // a moving tone smears its own harmonics
         const auto rough = shapeOf (series ([] (const Measurement& m)
         {
             if (m["trem_m"] > 0.5 || m["wobble_m"] > 3.0 || m["sweep_m"] > 1.0 || m["pan_m"] > 0.5) return 0.0; // movement also makes extra tones
-            const auto v = jmax (m["rough_m"], m["rough_l"]); return compressionOf (m) > 1.0 && v < 0.5 ? 0.0 : v;
+            const auto v = jmax (m["rough_m"], m["rough_l"]);
+            if (v < 3.0 && m["echo_m"] > -40.0 && m["echo_count_m"] > 1.0) return 0.0; // repeats of the tone's start that are still dying away
+            return compressionOf (m) > 1.0 && v < 0.5 ? 0.0 : v;
         }));
         if (std::abs (rough.change()) >= jmax (0.15, wobbleOf ("rough_l"), wobbleOf ("rough_m")))
+        {
             add ("rough", jmin (20.0, std::abs (rough.change())), std::abs (rough.change()) < 0.5,
                  String (rough.change() > 0 ? "Adds inharmonic components (aliasing, bit reduction or intermodulation): " : "Fewer inharmonic components: down to ")
                  + (rough.change() > 0 && wording == Wording::journey ? "up to " : "") + percent (rough.top) + " of the fundamental." + where (rough), "inharmonic distortion", String (rough.change() > 0 ? "Digital-style distortion up to " : "Less digital-style distortion: ") + percent (rough.top));
+            figure ({ "Inharmonic distortion", "%", number (rough.top), rough.top, 0, 60 });
+        }
     }
 
     //==============================================================================
@@ -840,6 +1017,8 @@ private:
                 t << " Compared with the input: " << signedDb (width.first) << " at 0%, " << signedDb (width.last) << " at 100%.";
             add ("width", jmin (20.0, std::abs (width.change()) * 1.1), std::abs (width.change()) < 0.5, t + where (width), width.change() > 0 ? "stereo widening" : "stereo narrowing",
                  width.top < -40.0 ? String ("Makes the sound mono") : "Stereo width " + (wording == Wording::journey && width.first > -40.0 ? fromTo (signedDb (width.first), signedDb (width.last)) : signedDb (width.change())));
+            if (width.top < -40.0) figure ({ "Stereo width", "", "mono", -20, -20, 20, true });
+            else                   figure (change ("Stereo width", width.change(), 20));
         }
 
         const auto balance = shapeOf (series ("balance_m"));
@@ -853,6 +1032,7 @@ private:
             else
                 t << "Balance shifts to the " << (balance.change() > 0 ? "left " : "right ") << upTo() << dB (balance.change()) << "." << where (balance);
             add ("balance", jmin (20.0, std::abs (balance.change()) * 1.1), std::abs (balance.change()) < 0.5, t, "pan/balance", low < -0.5 && high > 0.5 ? String ("Pans ") + (v.front() > 0 ? "left to right" : "right to left") : "Pans to the " + String (balance.change() > 0 ? "left" : "right") + ", up to " + dB (balance.change()));
+            figure (amount (balance.change() > 0 ? "Left louder by" : "Right louder by", dB (balance.change()), std::abs (balance.change()), 0, 20));
         }
 
         const auto leakValues = series ([] (const Measurement& m)
@@ -869,8 +1049,11 @@ private:
 
         const auto side = shapeOf (series ("side_delay_ms"));
         if (std::abs (side.change()) >= 0.1 && ! echoes)
+        {
             add ("side delay", jmin (15.0, std::abs (side.change()) * 2.0), false,
                  "Inter-channel delay (Haas): the " + String (side.top > 0 ? "right" : "left") + " channel is late by " + (wording == Wording::journey ? "up to " : "") + milliseconds (std::abs (side.top)) + ".", "Haas delay", "One side delayed by up to " + milliseconds (std::abs (side.top)));
+            figure (amount (side.top > 0 ? "Right side later by" : "Left side later by", milliseconds (std::abs (side.top)), std::abs (side.top), 0, 40));
+        }
 
         const auto flipped = series ("flipped");
         for (size_t i = 1; i < flipped.size(); ++i)
@@ -893,6 +1076,7 @@ private:
             if (still.change() > 0) t << "Adds noise: the noise floor with no input is " << (wording == Wording::journey ? "up to " : "") << roundToInt (still.top) << " dBFS RMS.";
             else                    t << "The noise floor drops from " << roundToInt (still.first) << " to " << roundToInt (still.top) << " dBFS RMS.";
             add ("noise", jlimit (0.3, 25.0, (loudest + 85.0) / 2.5), tiny, t + where (strengthOf (series ("hiss_silence"), -80.0)), still.change() > 0 ? "noise" : "less noise", String (still.change() > 0 ? "Adds noise up to " : "Less noise: ") + String (roundToInt (still.top)) + " dBFS");
+            figure ({ "Noise floor", "dBFS", String (roundToInt (still.top)), still.top, -120, 0 });
             return;
         }
         // Noise that only comes along with the sound, measured against that sound
@@ -904,12 +1088,18 @@ private:
         const auto most = jmax (along.first, along.top);
         const auto squashing = std::any_of (points.begin(), points.end(), [] (auto* p) { return compressionOf (*p) > 1.0; }); // causes traces of this too
         if (std::abs (along.change()) >= jmax (6.0, wobbleOf ("hiss_m")) && most > (squashing ? -72.0 : -85.0))
+        {
             add ("noise with sound", jlimit (0.2, 20.0, (most + 65.0) / 2.5), most < -60.0,
                  String (along.change() > 0 ? "Noise-like residue while a signal plays, " : "Less noise-like residue while a signal plays, ") + "about " + number (most) + " dB below the signal. Cause unclear: the noise floor with no input stays clean." + where (along),
                  "signal-dependent noise");
+            figure ({ "Noise below the signal", "dB", number (most), std::abs (most), 0, 100 });
+        }
     }
 
     //==============================================================================
+    // The delay test listens for 4.4 s. Was there room for one more repeat than it counted?
+    static bool heardOut (const Measurement& m) { return m["echo_ms_m"] > 0.0 && (m["echo_count_m"] + 1.0) * m["echo_ms_m"] < 4000.0; }
+
     void repeats()
     {
         auto level = [] (const char* name) { return [name] (const Measurement& m) { return jmax (-60.0, jmin (60.0, m[name])); }; };
@@ -955,6 +1145,13 @@ private:
                     t << (isEcho ? "Delay level from " : "Reverb level from ") << levelText (s.first) << (s.top <= -59.0 ? String (" to nothing") : " to " + levelText (s.top)) << ".";
                 add (kind, s.first > -45.0 ? std::abs (s.change()) : jlimit (0.3, 30.0, (most + 40.0) / 2.0 + weightExtra), tiny, t + where (strengthOf (amounts, -40.0)), isEcho ? "delay" : "reverb",
                      String (isEcho ? "Delay" : "Reverb") + " level" + (s.change() > 0 && s.first < -45.0 ? " up to " + signedDb (s.top) : ": " + fromTo (signedDb (s.first), s.top <= -59.0 ? String ("off") : signedDb (s.top))));
+                if (longest > 0)                             // otherwise it's too weak to read its time, so there is nothing to copy
+                {
+                    figure (isEcho ? amount ("Delay time", shown (longest), longest, 0, 1000) : amount ("Reverb time (RT60)", shown (longest), longest, 0, 6));
+                    figure ({ isEcho ? "Delay level" : "Reverb level", "dB", std::abs (s.top) < 0.5 ? String ("0") : signedNumber (s.top), s.top, -60, 0 });
+                    if (const auto count = roundToInt ((*points[(size_t) s.at])["echo_count_m"]); isEcho && count > 1)
+                        figure ({ "Measurable repeats", "", String (count) + (heardOut (*points[(size_t) s.at]) ? "" : " or more"), (double) count, 0, 20 });
+                }
             }
             if (lengthMoves && ! tiny)
             {
@@ -964,7 +1161,8 @@ private:
                 add (String (kind) + " length", jlimit (2.0, 20.0, 10.0 * (longest / jmax (0.001, shortest) - 1.0)), false, t, isEcho ? "delay time" : "reverb time", (isEcho ? "Delay time: " : "Reverb time: ") + fromTo (shown (firstLength), shown (lastLength)));
             }
             const auto repeatsShape = shapeOf (series ("echo_count_m"));
-            if (isEcho && s.first > -45.0 && std::abs (repeatsShape.change()) >= 1.0)
+            // Fewer repeats can also mean that the test ended before they did
+            if (isEcho && s.first > -45.0 && std::abs (repeatsShape.change()) >= 1.0 && (repeatsShape.change() > 0 || heardOut (*points[(size_t) repeatsShape.at])))
                 add ("echo count", 6.0, false, String (repeatsShape.change() > 0 ? "More feedback: " : "Less feedback: ") + String (roundToInt (repeatsShape.first)) + " to " + String (roundToInt (repeatsShape.top)) + " measurable repeats.", "delay feedback", String (repeatsShape.change() > 0 ? "More" : "Less") + " delay feedback");
         };
         say ("echo", "echo_m", "echo_ms_m", 2.0);
@@ -988,13 +1186,18 @@ private:
             auto v = series (name + "_m");
             const auto hz = series (name + "_hz_m");
             // A compressor reacting to the test chord can look like a small movement
-            bool unsure = false;
+            bool uncertain = false;
             for (size_t i = 0; i < v.size(); ++i)
             {
                 const auto pitch = (*points[i])["wobble_m"];
                 if ((name == "sweep" && pitch > 3.0) || (name == "trem" && pitch > 3.0 && v[i] < 1.5)) v[i] = 0;
                 if (name == "sweep" && v[i] < 0.3 * (*points[i])["trem_m"]) v[i] = 0;
-                if (compressionOf (*points[i]) > 1.0 && v[i] > 0 && v[i] < 1.5 && ! k.cents) unsure = true;
+                // Repeats of a tremolo or auto-pan arrive out of step with it. Together they move the tone too, but there is no filter
+                if (name == "sweep" && ((*points[i])["reverb_m"] > -40.0 || ((*points[i])["echo_m"] > -40.0 && (*points[i])["echo_ms_m"] >= 40.0)))
+                    for (const String other : { "trem", "pan" })
+                        if (const auto rate = (*points[i])[other + "_hz_m"]; (*points[i])[other + "_m"] > 1.0 && rate > 0)
+                            if (const auto turns = hz[i] / rate; turns > 0.5 && std::abs (turns - std::round (turns)) < 0.1) v[i] = 0;
+                if (compressionOf (*points[i]) > 1.0 && v[i] > 0 && v[i] < 1.5 && ! k.cents) uncertain = true;
             }
             const auto s = shapeOf (v);
             if (std::abs (s.change()) < jmax (k.least, wobbleOf (name + "_m"), 0.12 * jmax (s.first, s.top)))
@@ -1008,12 +1211,12 @@ private:
                 continue;
             }
             const auto fromPanning = name == "trem" && shapeOf (series ("pan_m")).top > 3.0 * s.top;
-            const auto tiny = jmax (s.first, s.top) < k.clear || unsure || fromPanning;
+            const auto tiny = jmax (s.first, s.top) < k.clear || uncertain || fromPanning;
             const auto unit = [&] (double x) { return k.cents ? number (x) + " cents" : dB (x); };
             String t (k.what);
             if (s.change() > 0) t << ": " << (wording == Wording::journey ? "up to " : "") << unit (s.top) << " peak to peak at " << perSecond (jmax (0.01, hz[(size_t) s.at])) << ".";
             else                t << " drops from " << unit (s.first) << " to " << unit (s.top) << " peak to peak.";
-            if (unsure) t << (wording == Wording::journey ? " It is strongest at " + place (s.at) + "." : String()) << " Uncertain: it may just be the compressor reacting to the test chord.";
+            if (uncertain) t << (wording == Wording::journey ? " It is strongest at " + place (s.at) + "." : String()) << " Uncertain: it may just be the compressor reacting to the test chord.";
             else
             {
                 t << where (s);
@@ -1023,6 +1226,8 @@ private:
                     if (const auto speed = shapeOf (speeds); std::abs (speed.change()) > jmax (0.1, 0.15 * speed.first)) addSpeed (jmax (s.first, s.top) * k.weight, speed, speeds);
             }
             add (name, jmin (25.0, jmax (s.first, s.top) * k.weight), tiny, t, k.effect, capital (k.effect) + (s.change() > 0 ? String (wording == Wording::journey ? " up to " : " ") + unit (s.top) + " at " + perSecond (jmax (0.01, hz[(size_t) s.at])) : ": " + fromTo (unit (s.first), unit (s.top))));
+            figure (amount (capital (k.effect) + " depth", unit (s.top), s.top, 0, k.cents ? 200 : 20));
+            if (const auto rate = hz[(size_t) s.at]; rate > 0) figure (amount (capital (k.effect) + " rate", perSecond (rate), rate, 0, 14));
         }
     }
 
@@ -1059,7 +1264,10 @@ private:
         }
         const auto delay = shapeOf (series ("delay_ms"));
         if (! pitchMoves && std::abs (delay.change()) >= 0.5)
+        {
             add ("delay", jmin (10.0, std::abs (delay.change()) / 5.0), std::abs (delay.change()) < 5.0, "Latency that the plugin doesn't report to the host: " + String (delay.change() > 0 ? "+" : "-") + milliseconds (std::abs (delay.change())) + "." + where (delay), "extra latency", "Unreported latency " + milliseconds (std::abs (delay.change())));
+            figure (amount ("Unreported latency", milliseconds (std::abs (delay.change())), std::abs (delay.change()), 0, 100));
+        }
         if (std::any_of (points.begin(), points.end(), [] (auto* p) { return (*p)["broken"] > 0; }))
             add ("broken", 50.0, false, "At some positions the plugin produced impossible sound values, so readings there can't be trusted.", "a fault in the plugin", "Faulty output at some positions");
     }
@@ -1391,13 +1599,22 @@ std::vector<Finding> describeChange (const std::vector<const Measurement*>& poin
     return Describer (points, labels, travel, w, variation).run();
 }
 
-std::vector<Finding> describeSettings (const Measurement& m, const Measurement& variation)
+static Describer comparedWithDry (const Measurement& m, const Measurement& variation)
 {
-    return describeChange ({ &untouched(), &m }, { "", "" }, { 0.0f, 1.0f }, Wording::comparedWithDry, variation);
+    static const std::vector<String> labels { "", "" };
+    static const std::vector<float> travel { 0.0f, 1.0f };
+    return { { &untouched(), &m }, labels, travel, Wording::comparedWithDry, variation };
 }
 
+std::vector<Finding> describeSettings (const Measurement& m, const Measurement& variation)
+{
+    return comparedWithDry (m, variation).run();
+}
+
+std::vector<Finding> describeSettingRun (const ScanResult& r, const SettingRun& run) { return describeRun (r, run); }
+
 // The round that the explanation of a setting is based on
-static const SettingRun* runFor (const ScanResult& r, int setting)
+const SettingRun* runFor (const ScanResult& r, int setting)
 {
     for (auto& x : r.workingFound ? r.whileWorking : r.alone) if (x.setting == setting) return &x;
     return nullptr;
@@ -1548,7 +1765,7 @@ std::vector<Graph> graphsFor (const ScanResult& r, const SettingExplanation& k, 
             {
                 Graph::Line line;
                 line.name = info.isSwitch ? info.texts[(size_t) i] : String (roundToInt (info.positions[(size_t) i] * 100.0f)) + "%";
-                for (int b = 0; b < numBands - 1; ++b)
+                for (int b = 0; b < numBands; ++b)
                 {
                     line.x.push_back (bandFrequency (b));
                     line.y.push_back (jmax (-60.0, run->points[(size_t) i].m["tone_m_" + two (b)]));
@@ -1696,6 +1913,7 @@ Explanation explain (const ScanResult& r)
     }
     else
         explainPairs (r, e);
+    e.focus = focusOf (r, e);
     e.startGlance = glanceOf (e.beforeTouching, 3);
     if (e.startGlance.isEmpty()) e.startGlance = "No clear change";
     if (e.settings.size() > 1)
@@ -1788,73 +2006,57 @@ String Explanation::toText() const
 }
 
 //==============================================================================
-std::vector<NowReading> readingsNow (const Measurement& m, const std::vector<Finding>& findings, const Measurement& variation)
+PanelNow panelNow (const Measurement& m, const Measurement& variation)
 {
-    // The same levels as in the sentences: what a strong filter takes away doesn't count as volume
-    const std::vector<const Measurement*> points { &untouched(), &m };
-    const std::vector<String> labels { "", "" };
-    const std::vector<float> travel { 0.0f, 1.0f };
-    const auto levels = Describer (points, labels, travel, Wording::comparedWithDry, variation).levels();
-    const auto plus = [] (double v) { return number (v) == "0" ? String ("0") : (v < 0 ? "-" : "+") + number (v); };
+    PanelNow now;
+    auto rules = comparedWithDry (m, variation);
+    const auto findings = rules.run();
+    const auto clear = [&] (const char* kind) { return std::any_of (findings.begin(), findings.end(), [&] (auto& f) { return ! f.tiny && f.kind == kind; }); };
 
-    const auto quiet = jmax (-100.0, levels.first), loud = jmax (-100.0, levels.second), reduction = jmax (0.0, dynamicsOf (m).reduction), thd = jmax (m["thd1k_l"], m["thd100_l"]);
-    const NowReading gr { "Gain reduction", "dB", number (reduction), reduction, 0, 30 }, dist { "THD", "%", number (thd), thd, 0, 60 },
-                     q { "quiet parts", "dB", plus (quiet), quiet, -40, 40, true }, l { "loud parts", "dB", plus (loud), loud, -40, 40, true };
+    // Without any sound, or with impossible values in it, there is nothing to trust
+    if (clear ("silence") || clear ("silence end") || clear ("broken"))
+    {
+        now.unmeasured = "gain reduction, THD, level, frequency response";
+        return now;
+    }
 
-    // Only show levels the sentences stand behind: moving pitch and repeats disturb the volume test, and with a strong
-    // tone change "louder" depends on which part you listen to (see volumeAndCompression)
-    const auto levelsCount = m["wobble_m"] <= 3.0 && m["echo_m"] <= -40.0 && m["reverb_m"] <= -40.0
-        && std::none_of (findings.begin(), findings.end(), [] (auto& f) { return f.kind == "volume" && (f.text.startsWith ("Level of") || f.text.startsWith ("Total level")); });
+    StringArray unchanged, unmeasured;
+    const auto check = [&] (const char* name, bool changes, bool unsure) { if (! changes) (unsure ? unmeasured : unchanged).add (name); };
+    check ("gain reduction", clear ("compression"), rules.unsure.reduction);
+    check ("THD", clear ("distortion"), rules.unsure.thd);
+    check ("level", clear ("volume"), rules.unsure.level);
+    now.levelFollowsTone = rules.levelFollowsTone && clear ("tone");
+    check ("frequency response", clear ("tone") || clear ("voice tone"), rules.unsure.response);
+    now.unchanged = unchanged.joinIntoString (", ");
+    now.unmeasured = unmeasured.joinIntoString (", ");
 
-    std::vector<NowReading> list;
-    const auto add = [&] (const NowReading& r) { if (list.size() < 4 && std::none_of (list.begin(), list.end(), [&] (auto& x) { return x.label == r.label; })) list.push_back (r); };
-    const auto simple = [&] (const char* label, const char* unit, double v, double low, double high) { add ({ label, unit, v < 0 ? "-" + number (v) : number (v), v, low, high }); };
-    bool special = false;
+    // When there is no room for everything, the main figure of each change goes before the finer ones
+    constexpr auto most = PanelNow::most;
+    size_t main = 0, finer = 0;
+    StringArray left;
+    for (auto& f : findings) if (! f.tiny && ! f.figures.empty() && ++main > most) left.addIfNotAlreadyThere (f.figures[0].label.toLowerCase());
     for (auto& f : findings)
     {
-        if (f.tiny) continue;
-        const auto before = list.size();
-        if (f.kind == "compression")      { add (gr); continue; }
-        if (f.kind == "distortion")       { add (dist); continue; }
-        if (f.kind == "volume")           { if (levelsCount) { add (q); add (l); } continue; }
-        if (f.kind == "width")            add ({ "stereo width", "dB", plus (jmax (-60.0, m["width_m"])), jmax (-60.0, m["width_m"]), -20, 20, true });
-        else if (f.kind == "balance")     add ({ "balance", "dB", plus (m["balance_m"]), m["balance_m"], -20, 20, true });
-        else if (f.kind == "side delay")  simple ("one side later", "ms", std::abs (m["side_delay_ms"]), 0, 40);
-        else if (f.kind == "delay")       simple ("latency", "ms", m["delay_ms"], 0, 100);
-        else if (f.kind == "echo")        simple ("delay", "dB", m["echo_m"], -60, 0);
-        else if (f.kind == "reverb")      simple ("reverb", "dB", m["reverb_m"], -60, 0);
-        else if (f.kind == "trem")        simple ("tremolo", "dB", m["trem_m"], 0, 20);
-        else if (f.kind == "pan")         simple ("auto-pan", "dB", m["pan_m"], 0, 20);
-        else if (f.kind == "sweep")       simple ("filter modulation", "dB", m["sweep_m"], 0, 20);
-        else if (f.kind == "wobble")      simple ("pitch modulation", "cents", m["wobble_m"], 0, 200);
-        else if (f.kind == "noise")       simple ("noise floor", "dBFS", jmax (-120.0, m["hiss_silence"]), -120, 0);
-        else if (f.kind == "rough")       simple ("inharmonic distortion", "%", jmax (m["rough_m"], m["rough_l"]), 0, 60);
-        special = special || list.size() > before;
+        if (f.tiny || f.figures.empty() || now.readings.size() == most) continue;
+        for (size_t i = 0; i < f.figures.size(); ++i)
+            if (i == 0 || jmin (main, most) + ++finer <= most) now.readings.push_back (f.figures[i]);
     }
-    if (! special) list.clear(); // the usual four, always in the same order
-    add (gr);
-    add (dist);
-    if (levelsCount) { add (q); add (l); }
-    return list;
-}
+    now.left = left.joinIntoString (", ");
 
-std::optional<Graph> responseNow (const Measurement& m, const std::vector<Finding>& findings)
-{
-    // An uneven curve that the rules didn't report as a tone change is one they don't trust
-    const auto reported = std::any_of (findings.begin(), findings.end(), [] (auto& f) { return f.kind == "tone"; });
-    double lowest = 1.0e9, highest = -1.0e9;
-    for (int b = 1; b < numBands - 1; ++b) { const auto v = m["tone_m_" + two (b)]; lowest = jmin (lowest, v); highest = jmax (highest, v); }
-    if (m["wobble_m"] > 3.0 || (! reported && highest - lowest > 1.0)) return {};
-    Graph g;
-    g.title = "Frequency response";
-    g.unit = "dB";
-    g.overFrequency = true;
-    Graph::Line line;
-    for (int b = 0; b < numBands - 1; ++b)
+    if (clear ("tone"))
     {
-        line.x.push_back (bandFrequency (b));
-        line.y.push_back (jmax (-60.0, m["tone_m_" + two (b)]));
+        Graph g;
+        g.title = "Frequency response";
+        g.unit = "dB";
+        g.overFrequency = true;
+        Graph::Line line;
+        for (int b = 0; b < numBands; ++b)
+        {
+            line.x.push_back (bandFrequency (b));
+            line.y.push_back (jmax (-60.0, m["tone_m_" + two (b)]));
+        }
+        g.lines.push_back (line);
+        now.response = g;
     }
-    g.lines.push_back (line);
-    return g;
+    return now;
 }

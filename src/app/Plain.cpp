@@ -75,25 +75,7 @@ StringArray mainThings (const std::vector<Finding>& findings, bool travels)
     }
     return a;
 }
-
-String nothing (const std::vector<Finding>& f)
-{
-    for (auto& i : f)
-    {
-        if (i.kind == "silence" || i.kind == "silence end") return "no sound comes out";
-        if (i.kind == "broken")                             return "the plugin gives faulty sound";
-        if (! i.tiny)                                       return "it changes the sound";
-    }
-    return f.empty() ? "it leaves the sound alone" : "it hardly changes the sound";
-}
 } // namespace
-
-String Plain::now (const std::vector<Finding>& f)
-{
-    for (auto& i : f) if (i.kind.startsWith ("silence") || i.kind == "broken") return "Right now " + nothing (f) + ".";
-    const auto things = mainThings (f, false);
-    return "Right now " + (things.isEmpty() ? nothing (f) : "it " + things[0]) + ".";
-}
 
 String Plain::setting (const ScanResult& r, const SettingExplanation& k)
 {

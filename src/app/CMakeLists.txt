@@ -4,7 +4,8 @@ juce_add_gui_app(SoundSnoop
     COMPANY_NAME "MrVenzetti"
     COMPANY_COPYRIGHT "Copyright (c) 2026 MrVenzetti"
     VERSION "${PROJECT_VERSION}"
-    ICON_BIG "${CMAKE_SOURCE_DIR}/assets/icon.png")
+    ICON_BIG "${CMAKE_SOURCE_DIR}/assets/icon.png"      # drawn by assets/make_icon.ps1
+    ICON_SMALL "${CMAKE_SOURCE_DIR}/assets/icon_small.png")
 
 # The font is built into the program too
 juce_add_binary_data(SoundSnoopFonts SOURCES "${CMAKE_SOURCE_DIR}/assets/fonts/LibreFranklin-Variable.ttf")

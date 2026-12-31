@@ -12,6 +12,7 @@ public:
         juce::String headline, message;              // message = shown instead of the readings
         juce::String glance, note;
         std::vector<NowReading> readings;
+        Lines checks;                                // what doesn't change, and what couldn't be measured
         std::optional<Graph> graph;
         Lines turned, more;                          // the setting changed last; what Details and Tiny changes add
     };
@@ -23,10 +24,12 @@ public:
     void resized() override                                 { column.setBounds (getLocalBounds()); }
 
 private:
+    std::array<ScaleView*, PanelNow::most> addScales();
+
     Column column;
     RichText &status, &headline, &message, &glance, &note;
-    std::array<ScaleView*, 4> scales {};
-    RichText& turned;
+    std::array<ScaleView*, PanelNow::most> scales;
+    RichText &checks, &turned;
     GraphView* graph = nullptr;
     RichText* more = nullptr;
 };

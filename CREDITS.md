@@ -18,8 +18,6 @@ These files are unchanged apart from being renamed. The app converts the sample 
 
 The chords, clicks, tones and noise are not recordings. The app makes them itself (`src/app/SoundLibrary.cpp`).
 
-The app icon (`assets/icon.png`) was drawn for this project and is covered by the MIT licence.
-
 ## Font
 
 - [Libre Franklin](https://github.com/googlefonts/Libre-Franklin), by the Libre Franklin Project Authors, used under the [SIL Open Font License 1.1](https://openfontlicense.org). The licence text is also in `assets/fonts`.

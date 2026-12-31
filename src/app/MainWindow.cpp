@@ -1,5 +1,5 @@
 #include "MainWindow.h"
-#include "Plain.h"
+#include "../scan/Focus.h"
 
 using namespace juce;
 
@@ -490,10 +490,15 @@ void MainComponent::updateNow()
         const auto variation = scan.result != nullptr ? scan.result->variation : Measurement();
         const auto findings = describeSettings (*measured, variation);
         const auto g = glanceOf (findings, 3);
-        s.headline = Plain::now (findings);
+        s.headline = scan.explanation != nullptr ? scan.explanation->focus : focusSoFar (*measured, variation);
         s.glance = g.isNotEmpty() ? g : findings.empty() ? String ("No change to the sound found with these tests") : String ("Only tiny changes to the sound");
-        s.readings = readingsNow (*measured, findings, variation);
-        if (graphsButton.getToggleState()) s.graph = responseNow (*measured, findings);
+        const auto now = panelNow (*measured, variation);
+        s.readings = now.readings;
+        if (now.left.isNotEmpty())       s.checks.push_back ({ "Also changes: " + now.left, Style::small });
+        if (now.levelFollowsTone)        s.checks.push_back ({ "Changes only through the EQ: level", Style::small });
+        if (now.unchanged.isNotEmpty())  s.checks.push_back ({ "No change: " + now.unchanged, Style::small });
+        if (now.unmeasured.isNotEmpty()) s.checks.push_back ({ "Couldn't measure: " + now.unmeasured, Style::small });
+        if (graphsButton.getToggleState()) s.graph = now.response;
         addFindings (s.more, findings);
         if (step != SummaryStep::nothing)
             s.note = job.isScanning() ? "This is measured again after the scan." : "Measuring your new settings...";
@@ -510,6 +515,8 @@ void MainComponent::updateNow()
     }
     log.push_back ({ s.glance.isNotEmpty() ? s.glance : s.message, Style::body, "Whole plugin now" });
     log.push_back ({ s.headline });
+    for (auto& r : s.readings) log.push_back ({ (r.label + " " + r.text + " " + r.unit).trimEnd() });
+    log.insert (log.end(), s.checks.begin(), s.checks.end());
     log.insert (log.end(), s.more.begin(), s.more.end());
     if (s.note.isNotEmpty()) log.push_back ({ s.note });
 

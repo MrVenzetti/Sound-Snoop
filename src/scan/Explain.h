@@ -4,6 +4,14 @@
 #include "Scan.h"
 #include <optional>
 
+// A figure for the left side of the app: something to set or to aim for in another plugin
+struct NowReading
+{
+    juce::String label, unit, text;          // text = the value as it is shown
+    double value = 0, low = 0, high = 1;     // the ends of its scale
+    bool fromMiddle = false;                 // the scale starts at 0 in the middle
+};
+
 struct Finding
 {
     juce::String kind;       // "volume", "compression", "tone", ...
@@ -12,6 +20,7 @@ struct Finding
     double weight = 0;       // how noticeable, to put the main thing first
     bool tiny = false;       // probably too small to hear
     juce::String brief;      // a few words for the overview; empty = only worth mentioning in the details
+    std::vector<NowReading> figures; // the figures in the text, the main one first; only for a comparison with the input
 };
 
 struct SettingExplanation
@@ -29,6 +38,7 @@ struct SettingExplanation
 struct Explanation
 {
     juce::String name;
+    juce::String focus;                      // the headline: what kind of plugin this is, from the whole scan
     std::vector<Finding> beforeTouching;     // what the plugin does at its starting settings
     std::vector<SettingExplanation> settings;
     juce::String startGlance;                // the overview line for the starting settings
@@ -55,6 +65,12 @@ juce::StringArray compareScans (const ScanResult& before, const ScanResult& now)
 std::vector<Finding> describeSettings (const Measurement&, const Measurement& variation);
 juce::String glanceOf (const std::vector<Finding>&, int most = 2);
 
+// What one round of tests of one setting shows
+std::vector<Finding> describeSettingRun (const ScanResult&, const SettingRun&);
+
+// The round of tests that the explanation of a setting is based on; may be null
+const SettingRun* runFor (const ScanResult&, int setting);
+
 // What one setting is doing at the position it has now, looked up in the scan
 struct SettingNow
 {
@@ -80,12 +96,14 @@ enum class Wording { journey, switched, comparedWithDry };
 std::vector<Finding> describeChange (const std::vector<const Measurement*>& points, const std::vector<juce::String>& labels,
                                      const std::vector<float>& travel, Wording, const Measurement& variation);
 
-// The plugin as it is set now, as numbers to draw: the readings that belong to what was found, at most four
-struct NowReading
+// The left side of the app: the plugin as it is set now, in the figures needed to rebuild it with other plugins
+struct PanelNow
 {
-    juce::String label, unit, text;          // text = the value as it is shown
-    double value = 0, low = 0, high = 1;     // the ends of its scale
-    bool fromMiddle = false;                 // the scale starts at 0 in the middle
+    static constexpr size_t most = 8;        // more than this doesn't stay readable
+    std::vector<NowReading> readings;        // only what changes; most noticeable first
+    std::optional<Graph> response;           // only when the tone changes
+    juce::String unchanged, unmeasured;      // which of the main things don't change, and which couldn't be judged
+    bool levelFollowsTone = false;           // the level changes, but only through the tone, so it has no figure of its own
+    juce::String left;                       // what changes too, but didn't fit
 };
-std::vector<NowReading> readingsNow (const Measurement&, const std::vector<Finding>&, const Measurement& variation);
-std::optional<Graph> responseNow (const Measurement&, const std::vector<Finding>&); // empty = can't be measured reliably now
+PanelNow panelNow (const Measurement&, const Measurement& variation);

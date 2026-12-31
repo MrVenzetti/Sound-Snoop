@@ -278,6 +278,13 @@ Measurement Measurer::measure (Target& t, const std::vector<float>& settingValue
     curve (t, m);
     tones (t, m);
     voiceTest (t, m);
+
+    // Strong tones that don't belong (aliasing, ring modulation) beat against the test chord, which looks like
+    // vibrato or tremolo. Real movement hardly adds any to a steady tone, so then the movement can't be believed
+    for (auto* l : levelNames)
+        if (const auto s = String ("_") + l; m["rough" + s] > 10.0)
+            for (auto* name : { "trem", "pan", "wobble", "sweep" }) m.at (name + s) = m.at (String (name) + "_hz" + s) = 0.0;
+
     m.at ("broken") = broken ? 1.0 : 0.0;
     for (auto& v : m.values)
         if (! std::isfinite (v)) v = 0.0;
@@ -319,7 +326,8 @@ void Measurer::impulse (Target& t, Measurement& m)
         m.at ("leak" + s) = ll + rr > 0 ? toDb ((ll * rr - lr * lr) / jmax (1.0e-20, jmax (ll, rr)) / (ll + rr), -80.0) : -80.0;
 
         // Is there really sound left after the input has stopped? (A compressor can smear the result below)
-        double during = 0, after = 0, atEnd = 0;
+        double during = 0, after = 0;
+        std::vector<double> atEnd (500, 0.0);  // per millisecond
         const auto stop = (level == 1 ? 0 : latency) + (int) chirp.size() + 400;
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < listen; ++i)
@@ -327,9 +335,9 @@ void Measurer::impulse (Target& t, Measurement& m)
                 const auto e = (double) out.getSample (ch, i) * out.getSample (ch, i);
                 if (i < stop) during += e;
                 else          after += e;
-                if (i >= listen - 24000) atEnd += e;
+                if (i >= listen - 24000) atEnd[(size_t) (i - listen + 24000) / 48] += e;
             }
-        after -= atEnd * (listen - stop) / 24000.0;
+        after -= median (atEnd) * (listen - stop) / 48.0; // steady noise. The median, so that a late repeat isn't taken for it
         const auto somethingFollows = after > during * 1.0e-5;
 
         std::vector<float> ir[2];
@@ -407,8 +415,9 @@ void Measurer::impulse (Target& t, Measurement& m)
         }
         if (e.size() < 1000)
             continue;
-        // Whatever is still there at the very end is steady noise, not a tail
-        const auto noiseFloor = std::accumulate (e.end() - 300, e.end(), 0.0) / 300.0;
+        // Whatever is still there at the very end is steady noise, not a tail. The median, so that a repeat that
+        // happens to fall there doesn't count as noise
+        const auto noiseFloor = median (std::vector<double> (e.end() - 300, e.end()));
         double tail = 0;
         for (auto& v : e)
         {
@@ -816,6 +825,7 @@ void Measurer::movement (Target& t, Measurement& m)
 
         // Finds a repeating movement: returns its size from lowest to highest and its speed
         const auto seconds = count * hop / rate;
+        const auto buildsUp = (m["echo_m"] > -50.0 && m["echo_count_m"] > 1.0) || m["reverb_m"] > -50.0;
         auto regular = [&] (const std::vector<double>& x)
         {
             double mean = 0, total = 0;
@@ -834,10 +844,21 @@ void Measurer::movement (Target& t, Measurement& m)
                 }
             // A slow one-way drift also looks like half a wave, so ask for at least about one full turn
             if (best < 0.45) return std::pair { 0.0, 0.0 };
-            return std::pair { percentile (x, 0.98) - percentile (x, 0.02), bestHz };
+            const auto size = [] (const std::vector<double>& v) { return percentile (v, 0.98) - percentile (v, 0.02); };
+            // While repeats pile up, the sound swings by itself, but that comes round only once or twice or dies away
+            if (buildsUp)
+            {
+                const auto half = x.begin() + (std::ptrdiff_t) x.size() / 2;
+                // Repeats that outlast the test swing at up to one turn in two repeats
+                const auto lasting = (m["echo_count_m"] + 1.0) * m["echo_ms_m"] >= 4000.0;
+                if (lasting && bestHz < 500.0 / m["echo_ms_m"]) return std::pair { 0.0, 0.0 };
+                if (bestHz * seconds < 3.0 || size ({ half, x.end() }) < 0.75 * size ({ x.begin(), half })) return std::pair { 0.0, 0.0 };
+            }
+            return std::pair { size (x), bestHz };
         };
         auto store = [&] (const char* name, std::pair<double, double> r)
         {
+
             m.at (name + s) = r.first;
             m.at (String (name) + "_hz" + s) = r.second;
         };
