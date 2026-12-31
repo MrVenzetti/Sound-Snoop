@@ -1,5 +1,5 @@
-// Loads one VST3 effect and reads its knobs from the plugin itself.
-// Never load two plugins in one process: some mix up their knob names if you do.
+// Loads one VST3 effect and reads its settings from the plugin itself.
+// Never load two plugins in one process: some mix up their setting names if you do.
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -101,7 +101,7 @@ private:
         }
     }
 
-    // JUCE copies knob values before some plugins have them ready, so correct its copy
+    // JUCE copies setting values before some plugins have them ready, so correct its copy
     void syncValues()
     {
         if (controller == nullptr)

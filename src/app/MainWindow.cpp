@@ -32,7 +32,7 @@ String timeText (double seconds)
     return "about " + String (seconds / 3600.0, 1) + " hours left";
 }
 
-const char* const scanFirst = "Press Scan first. A hidden copy of the plugin then moves every knob by itself, and an explanation of each one appears here. Your own settings stay as they are.";
+const char* const scanFirst = "Press Scan first. A hidden copy of the plugin then changes every setting by itself, and an explanation of each one appears here. Your own settings stay as they are.";
 const char* const scanRuns = "The scan is running. The explanations appear here when it ends.";
 } // namespace
 
@@ -311,7 +311,7 @@ void MainComponent::updatePlugin()
         {
             textVersion = version;
             explanations.setCurrentValues (getValues(), getTexts());
-            if (const auto i = d.lastMoved.load(); i >= 0 && d.moves != movedMoves) { movedMoves = d.moves; explanations.selectKnob (i); } // follow the knob being turned
+            if (const auto i = d.lastMoved.load(); i >= 0 && d.moves != movedMoves) { movedMoves = d.moves; explanations.selectSetting (i); } // follow the setting being changed
             updateNow();
         }
 
@@ -461,7 +461,7 @@ void MainComponent::updateSummary()
     if (step != before) updateNow();
 }
 
-// The left side: the whole plugin at its current settings, and the knob that was turned last
+// The left side: the whole plugin at its current settings, and the setting changed last
 void MainComponent::updateNow()
 {
     using Style = RichText::Style;
@@ -523,14 +523,14 @@ void MainComponent::updateNow()
                 s.turned.push_back ({ "Press Scan first", Style::body, name + " = " + value });
             else
             {
-                const auto now = describeKnobNow (*scan.result, *scan.explanation, i, getValues());
+                const auto now = describeOneSettingNow (*scan.result, *scan.explanation, i, getValues());
                 s.turned.push_back ({ now.glance, Style::body, name + " = " + value });
                 addFindings (s.turned, now.findings);
                 for (auto& c : now.cautions) s.turned.push_back ({ c, Style::small });
             }
         }
         else
-            s.turned.push_back ({ "Turn a knob to see what it is doing at that position.", Style::small });
+            s.turned.push_back ({ "Change a setting to see what it is doing at that position.", Style::small });
     }
     log.insert (log.end(), s.turned.begin(), s.turned.end());
     nowPlainText = RichText::toPlainText (log);
@@ -809,7 +809,7 @@ void MainComponent::runTestCommands()
         FileOutputStream out (options.log.withFileExtension ("png"));
         PNGImageFormat().writeImageToStream (image, out);
     }
-    else if (what == "knob")    explanations.selectKnob (parts[2].getIntValue());
+    else if (what == "setting")    explanations.selectSetting (parts[2].getIntValue());
     else if (what == "size")    getTopLevelComponent()->setSize (parts[2].getIntValue(), parts[3].getIntValue());
     else if (what == "quit")    JUCEApplicationBase::quit();
 }

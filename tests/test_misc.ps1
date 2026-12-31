@@ -5,7 +5,7 @@ $apps = foreach ($k in $list.Keys) { Start-TestApp "misc_$k" $list[$k] }
 foreach ($a in $apps) {
     [void](Wait-App $a { param($l) $l.phase -ge 2 -and ($l.phase -eq 3 -or $l.blocks -gt 500) } 20)
     $l = Read-AppLog $a; $names = @($l.params.PSObject.Properties)
-    "{0,-13} status={1} phase={2} window={3} late={4} busiest={5:p1} knobs(first 5): {6} {7}" -f $a.Name, $l.status, $l.phase, $l.editor, $l.late, $l.busiest, (($names | Select-Object -First 5 | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ', '), $l.error
+    "{0,-13} status={1} phase={2} window={3} late={4} busiest={5:p1} settings(first 5): {6} {7}" -f $a.Name, $l.status, $l.phase, $l.editor, $l.late, $l.busiest, (($names | Select-Object -First 5 | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ', '), $l.error
     if ($l.phase -eq 2) { Save-WindowPicture ([IntPtr]$l.mainWindow) "$testOut\$($a.Name).png" }
 }
 $last = $apps[-1]; $livePid = (Read-AppLog $last).pid

@@ -1,4 +1,4 @@
-// Measures what an effect does to the sound at one setting of its knobs.
+// Measures what an effect does to the sound with its settings at one set of values.
 // Every reading is one named number, so results can be compared, subtracted and saved in a uniform way.
 //
 // Levels: q = quiet, m = medium, l = loud.
@@ -54,7 +54,7 @@ class Measurer
 {
 public:
     Measurer();
-    Measurement measure (Target&, const std::vector<float>& knobValues);
+    Measurement measure (Target&, const std::vector<float>& settingValues);
 
 private:
     juce::AudioBuffer<float> run (Target&, const juce::AudioBuffer<float>& input);

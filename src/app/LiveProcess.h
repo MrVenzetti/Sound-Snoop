@@ -80,8 +80,8 @@ private:
     std::unique_ptr<EditorHolder> holder;
     juce::MemoryBlock lastSaved;
     std::vector<float> lastValues;
-    std::vector<int> streaks;                            // how long each knob has been moving without a pause
-    std::vector<int> putBack;                            // how often each knob was put back while locked
+    std::vector<int> streaks;                            // how long each setting has been moving without a pause
+    std::vector<int> putBack;                            // how often each setting was put back while locked
     std::vector<HWND> disabledWindows;
     bool isLocked = false;
     juce::uint32 saveSeen = 0, movesAtSave = 0;

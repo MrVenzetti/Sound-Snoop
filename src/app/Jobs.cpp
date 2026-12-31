@@ -20,7 +20,7 @@ std::shared_ptr<ScanResult> read (const File& file)
     if (! in.openedOk()) return {};
     GZIPDecompressorInputStream zip (in);
     auto r = std::make_shared<ScanResult> (ScanResult::fromVar (JSON::parse (zip.readEntireStreamAsString())));
-    if (r->knobs.empty() || r->start.size() != r->knobs.size()) return {}; // damaged
+    if (r->settings.empty() || r->start.size() != r->settings.size()) return {}; // damaged
     return r;
 }
 } // namespace

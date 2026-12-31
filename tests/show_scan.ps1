@@ -1,8 +1,8 @@
-# Prints a saved scan as a table: one line per tested position. -Every 4 shows every 4th position of smooth knobs.
+# Prints a saved scan as a table: one line per tested position. -Every 4 shows every 4th position of smooth settings.
 param([Parameter(Mandatory)][string]$File, [int]$Every = 4, [switch]$Working)
 $s = Get-Content $File -Raw | ConvertFrom-Json
 "$($s.name): $($s.tests) tests, $([int]$s.seconds) s. Working setting found=$($s.workingFound) compresses=$($s.workingCompresses) isStart=$($s.workingIsStart) values=$($s.working -join ', ')"
-foreach ($f in $s.failures) { "PROBLEM knobs $($f.knobs -join ','): $($f.what)" }
+foreach ($f in $s.failures) { "PROBLEM settings $($f.knobs -join ','): $($f.what)" }
 'Readings that vary by themselves (over 0.05): ' + (($s.variation.PSObject.Properties | Where-Object { $_.Value -gt 0.05 } | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join '  ')
 $runs = if ($Working -and -not $s.workingIsStart) { $s.whileWorking } else { $s.alone }
 foreach ($r in $runs) {

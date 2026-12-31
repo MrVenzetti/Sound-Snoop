@@ -5,7 +5,7 @@
 #include <memory>
 #include <vector>
 
-struct KnobInfo
+struct SettingInfo
 {
     juce::String name, label;
     float start = 0.0f;                    // the plugin's real starting position
@@ -17,7 +17,7 @@ struct KnobInfo
     juce::String startText;
 
     juce::var toVar() const;
-    static KnobInfo fromVar (const juce::var&);
+    static SettingInfo fromVar (const juce::var&);
 };
 
 class Target
@@ -28,11 +28,11 @@ public:
 
     virtual ~Target() = default;
     virtual juce::String getName() const = 0;
-    virtual const std::vector<KnobInfo>& getKnobs() const = 0;
+    virtual const std::vector<SettingInfo>& getSettings() const = 0;
     virtual int getLatency() const = 0;
 
     virtual void restoreState (const juce::MemoryBlock&) {}        // the plugin's own saved settings
-    virtual void begin (const std::vector<float>& knobValues) = 0; // full reset, then these settings
+    virtual void begin (const std::vector<float>& settingValues) = 0; // full reset, then these settings
     virtual void clearMemory() = 0;                                // between two tests at the same settings
     virtual void process (juce::AudioBuffer<float>& stereo) = 0;   // any length
 

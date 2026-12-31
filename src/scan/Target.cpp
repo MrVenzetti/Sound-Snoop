@@ -20,8 +20,16 @@ bool isNumberText (const String& t)
     return t.retainCharacters ("0123456789").isNotEmpty();
 }
 
-// Chooses the positions to test. Switches: all of them. Smooth knobs: every 5 %, plus the starting position.
-void choosePositions (KnobInfo& k, int reportedSteps, const std::function<String (float)>& text)
+// Two notes that are also kept inside saved scans
+static const char* const automaticMidi = "This is an automatic MIDI control, not a real setting.";
+
+static String listedAsSmooth (int positions)
+{
+    return "The plugin lists this as a smooth setting, but it only has " + String (positions) + " different positions, so it was tested as a switch.";
+}
+
+// Chooses the positions to test. Switches: all of them. Smooth settings: every 5 %, plus the starting position.
+void choosePositions (SettingInfo& k, int reportedSteps, const std::function<String (float)>& text)
 {
     k.positions.clear();
     if (reportedSteps >= 2 && reportedSteps <= 40)
@@ -32,7 +40,7 @@ void choosePositions (KnobInfo& k, int reportedSteps, const std::function<String
     }
     else
     {
-        // Some switches say they are smooth knobs, but only ever show a few different words
+        // Some switches say they are smooth settings, but only ever show a few different words
         std::vector<std::pair<String, std::pair<float, float>>> runs;
         for (int i = 0; i <= 200; ++i)
         {
@@ -45,7 +53,7 @@ void choosePositions (KnobInfo& k, int reportedSteps, const std::function<String
         if (runs.size() >= 2 && runs.size() <= 12 && words)
         {
             k.isSwitch = true;
-            k.doubt = "The plugin lists this as a knob, but it only has " + String (runs.size()) + " different positions, so it was tested as a switch.";
+            k.doubt = listedAsSmooth ((int) runs.size());
             for (size_t i = 0; i < runs.size(); ++i)
                 k.positions.push_back (i == 0 ? 0.0f : i + 1 == runs.size() ? 1.0f : (runs[i].second.first + runs[i].second.second) * 0.5f);
         }
@@ -69,25 +77,25 @@ class CodeTarget final : public Target
 public:
     explicit CodeTarget (std::unique_ptr<CodeEffect> e) : effect (std::move (e))
     {
-        for (const auto& c : effect->getKnobs())
+        for (const auto& c : effect->getSettings())
         {
-            KnobInfo k;
+            SettingInfo k;
             k.name = c.name;
             k.start = c.start;
             choosePositions (k, c.positions, c.text != nullptr ? c.text : [] (float v) { return String (v * 100.0f, 1) + " %"; });
-            knobs.push_back (k);
+            settings.push_back (k);
         }
     }
 
     String getName() const override                         { return effect->getName(); }
-    const std::vector<KnobInfo>& getKnobs() const override  { return knobs; }
+    const std::vector<SettingInfo>& getSettings() const override  { return settings; }
     int getLatency() const override                         { return 0; }
 
     void begin (const std::vector<float>& values) override
     {
         effect->prepare (rate);
-        for (size_t i = 0; i < knobs.size(); ++i)
-            effect->setKnob ((int) i, values[i]);
+        for (size_t i = 0; i < settings.size(); ++i)
+            effect->setSetting ((int) i, values[i]);
     }
 
     void clearMemory() override { effect->prepare (rate); }
@@ -100,7 +108,7 @@ public:
 
 private:
     std::unique_ptr<CodeEffect> effect;
-    std::vector<KnobInfo> knobs;
+    std::vector<SettingInfo> settings;
 };
 
 //==============================================================================
@@ -120,7 +128,7 @@ public:
         for (int i = 0; i < params.size(); ++i)
         {
             auto* p = params[i];
-            KnobInfo k;
+            SettingInfo k;
             k.name = p->getName (100).trim();
             k.label = p->getLabel().trim();
             k.start = plugin.getValue (i);
@@ -129,7 +137,7 @@ public:
             if (p == plugin->getBypassParameter() || lower == "bypass" || lower == "master bypass" || lower == "plugin bypass")
                 k.skip = "This is the plugin's own bypass switch.";
             else if (lower.startsWith ("midi cc") || lower.contains ("midi controller") || lower.contains ("pitch bend") || lower.contains ("aftertouch"))
-                k.skip = "This is an automatic MIDI control, not a real knob.";
+                k.skip = automaticMidi;
             else if (plugin.isProgramChange (i))
                 k.skip = "This selects a preset, which moves the other controls, so it isn't tested by itself.";
             else if (plugin.isReadOnly (i))
@@ -144,20 +152,20 @@ public:
             });
             if (plugin.isHidden (i))
                 k.doubt = (k.doubt + " The plugin marks this control as hidden, so you may not see it in its window.").trim();
-            knobs.push_back (k);
+            settings.push_back (k);
         }
         return {};
     }
 
     String getName() const override                         { return plugin->getName(); }
-    const std::vector<KnobInfo>& getKnobs() const override  { return knobs; }
+    const std::vector<SettingInfo>& getSettings() const override  { return settings; }
     int getLatency() const override                         { return plugin->getLatencySamples(); }
     void restoreState (const MemoryBlock& state) override   { plugin.restoreState (state); }
 
     void begin (const std::vector<float>& values) override
     {
         plugin.prepare (rate, block);
-        for (int i = 0; i < (int) knobs.size(); ++i)
+        for (int i = 0; i < (int) settings.size(); ++i)
             if (! plugin.isProgramChange (i) && ! plugin.isReadOnly (i))
                 plugin->getParameters()[i]->setValue (values[(size_t) i]);
         pumpWindowsMessages();
@@ -197,14 +205,14 @@ private:
     }
 
     LoadedPlugin plugin;
-    std::vector<KnobInfo> knobs;
+    std::vector<SettingInfo> settings;
     AudioBuffer<float> work;
     MidiBuffer midi;
 };
 } // namespace
 
 //==============================================================================
-var KnobInfo::toVar() const
+var SettingInfo::toVar() const
 {
     auto* o = new DynamicObject();
     o->setProperty ("name", name);
@@ -218,14 +226,17 @@ var KnobInfo::toVar() const
     return o;
 }
 
-KnobInfo KnobInfo::fromVar (const var& v)
+SettingInfo SettingInfo::fromVar (const var& v)
 {
-    KnobInfo k;
+    SettingInfo k;
     k.name = v["name"];
     k.start = (float) v["start"];
     k.startText = v["startText"];
     k.skip = v["skip"];
     k.doubt = v["doubt"];
+    // Scans saved before the wording changed hold the old sentences
+    if (k.skip.startsWith ("This is an automatic MIDI control")) k.skip = automaticMidi;
+    if (k.doubt.startsWith ("The plugin lists this as a ")) k.doubt = listedAsSmooth (k.doubt.fromFirstOccurrenceOf ("only has ", false, false).getIntValue());
     k.isSwitch = v["isSwitch"];
     if (auto* a = v["positions"].getArray()) for (auto& p : *a) k.positions.push_back ((float) p);
     if (auto* a = v["texts"].getArray())     for (auto& t : *a) k.texts.push_back (t);

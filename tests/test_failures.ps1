@@ -12,7 +12,7 @@ $cases = @(
 foreach ($c in $cases) { $c.app = Start-TestApp $c.n $c.plugin; $c.warned = $null; $c.done = $null; $c.answers = 0; $c.asked = 0 }
 foreach ($c in $cases) { [void](Wait-App $c.app { param($l) $l.phase -ge 2 } 20); $l = Read-AppLog $c.app; if ($l.phase -ne 2) { "$($c.n): did not start: $($l.error)"; $cases | ForEach-Object { Stop-TestApp $_.app }; return } }
 
-# Move a knob, and wait until the settings have been saved again
+# Move a setting, and wait until the settings have been saved again
 $gainIndex = @{ $troublePlugin = 0; $examplePlugin = 0 }
 foreach ($c in $cases) { Send-AppCommand $c.app "param $($gainIndex[$c.plugin]) 0.25" }
 Start-Sleep 1

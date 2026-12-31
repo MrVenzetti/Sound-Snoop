@@ -117,7 +117,7 @@ const Term terms[]
     { "programme-dependent processing", "The effect behaves differently for different sounds, such as voices." },
 
     // How it was tested
-    { "=MIDI", "The way music equipment sends notes and knob movements to each other." },
+    { "=MIDI", "The way music equipment sends notes and setting changes to each other." },
     { "sines|sine", "The purest possible tone, with no overtones. Used for measuring." },
     { "sweep", "A tone that slides from low to high, used to test all pitches quickly." },
     { "level ladder", "A tone that gets louder step by step, used to see how the plugin treats each level." },

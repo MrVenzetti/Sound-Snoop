@@ -1,4 +1,4 @@
-// The left side of the screen: what the whole plugin is doing at its current settings, and the knob that was turned last.
+// The left side of the screen: what the whole plugin is doing at its current settings, and the setting changed last.
 #pragma once
 
 #include "TextBlocks.h"
@@ -13,7 +13,7 @@ public:
         juce::String glance, note;
         std::vector<NowReading> readings;
         std::optional<Graph> graph;
-        Lines turned, more;                          // the knob turned last; what Details and Tiny changes add
+        Lines turned, more;                          // the setting changed last; what Details and Tiny changes add
     };
 
     NowPanel();

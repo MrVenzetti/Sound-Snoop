@@ -1,4 +1,4 @@
-// The main window: the plugin's window in the middle with the controls around it, what it does now on the left, its knobs on the right.
+// The main window: the plugin's window in the middle with the controls around it, what it does now on the left, its settings on the right.
 #pragma once
 
 #include "ExplanationView.h"
@@ -69,7 +69,7 @@ private:
     FinishedScan scan;
     bool wasScanning = false;
 
-    // The summary of the current settings: measured again when the knobs have been still for a moment
+    // The summary of the current settings: measured again when the settings have been still for a moment
     std::unique_ptr<SettingsSummary> summary;
     enum class SummaryStep { nothing, waiting, saving, measuring } step = SummaryStep::nothing;
     juce::uint32 movesSeen = 0, summaryId = 0, saveWanted = 0;

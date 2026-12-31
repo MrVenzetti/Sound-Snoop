@@ -36,7 +36,7 @@ String joined (const StringArray& a, const String& last = " and ")
 }
 
 //==============================================================================
-// The shape of one reading along a knob's travel, compared with where it began
+// The shape of one reading along a setting's travel, compared with where it began
 struct Shape
 {
     double first = 0, last = 0, top = 0;    // top = the value furthest from the first one
@@ -1109,9 +1109,9 @@ const Measurement& untouched()
     return m;
 }
 
-std::vector<Finding> describeRun (const ScanResult& r, const KnobRun& run)
+std::vector<Finding> describeRun (const ScanResult& r, const SettingRun& run)
 {
-    const auto& k = r.knobs[(size_t) run.knob];
+    const auto& k = r.settings[(size_t) run.setting];
     std::vector<const Measurement*> points;
     std::vector<String> labels;
     std::vector<float> travel;
@@ -1207,14 +1207,14 @@ const std::vector<Trait>& traits()
 
 void explainPairs (const ScanResult& r, Explanation& out)
 {
-    const auto name = [&] (int k) { return r.knobs[(size_t) k].name; };
+    const auto name = [&] (int k) { return r.settings[(size_t) k].name; };
     const auto at = [&] (int k, int position)
     {
-        const auto& i = r.knobs[(size_t) k];
+        const auto& i = r.settings[(size_t) k];
         return i.name + " at " + (i.isSwitch ? "\"" + i.texts[(size_t) position] + "\"" : i.texts[(size_t) position]);
     };
 
-    std::map<std::pair<int, int>, std::set<int>> switchedOff;    // (knob, position) -> knobs that do nothing then
+    std::map<std::pair<int, int>, std::set<int>> switchedOff;    // (setting, position) -> settings that do nothing then
     std::set<int> hasEffect;
     StringArray special, specialGlance;
 
@@ -1227,7 +1227,7 @@ void explainPairs (const ScanResult& r, Explanation& out)
         const auto point = [&] (size_t a, size_t b) -> const ScanPoint& { return p.points[a * nb + b]; };
         if (std::any_of (p.points.begin(), p.points.end(), [] (auto& s) { return ! s.ok; })) { ++pairNumber; continue; }
 
-        // 2. One knob does nothing at some position of the other
+        // 2. One setting does nothing at some position of the other
         auto spread = [&] (bool ofB, size_t fixed)
         {
             double d = 0;
@@ -1255,10 +1255,10 @@ void explainPairs (const ScanResult& r, Explanation& out)
         }
     }
 
-    // A position that silences several knobs at once is a kind of off switch, not a joint effect
+    // A position that silences several settings at once is a kind of off switch, not a joint effect
     std::map<std::pair<int, int>, std::set<int>> silences;
     for (auto& n : needs) for (auto& o : n.off) silences[o.first].insert (o.second);
-    const auto isOffSwitch = [&] (int knob, int position) { const auto i = silences.find ({ knob, position }); return i != silences.end() && i->second.size() >= 2; };
+    const auto isOffSwitch = [&] (int setting, int position) { const auto i = silences.find ({ setting, position }); return i != silences.end() && i->second.size() >= 2; };
 
     pairNumber = 0;
     for (auto& p : r.pairs)
@@ -1268,21 +1268,21 @@ void explainPairs (const ScanResult& r, Explanation& out)
         const auto point = [&] (size_t a, size_t b) -> const ScanPoint& { return p.points[a * nb + b]; };
         if (std::any_of (p.points.begin(), p.points.end(), [] (auto& s) { return ! s.ok; })) continue;
 
-        // Compare with moving only one of the two. Those points were measured in the single-knob rounds
+        // Compare with moving only one of the two. Those points were measured in the single-setting rounds
         // (from the starting settings when nothing else was moved for the pairs, otherwise from the working setting)
         bool fromStart = true;
         if (r.workingFound)
-            for (int k = 0; k < (int) r.knobs.size(); ++k)
+            for (int k = 0; k < (int) r.settings.size(); ++k)
                 if (k != p.a && k != p.b && ! approximatelyEqual (r.working[(size_t) k], r.start[(size_t) k])) fromStart = false;
         const auto& base = fromStart ? r.start : r.working;
         const auto& none = fromStart ? r.atStart : r.atWorking;
-        const auto single = [&] (int knob, int position) -> const ScanPoint*
+        const auto single = [&] (int setting, int position) -> const ScanPoint*
         {
             for (auto& run : fromStart ? r.alone : r.whileWorking)
-                if (run.knob == knob) return &run.points[(size_t) position];
+                if (run.setting == setting) return &run.points[(size_t) position];
             return nullptr;
         };
-        const auto moved = [&] (int knob, int position) { return std::abs (r.knobs[(size_t) knob].positions[(size_t) position] - base[(size_t) knob]) > 0.004f; };
+        const auto moved = [&] (int setting, int position) { return std::abs (r.settings[(size_t) setting].positions[(size_t) position] - base[(size_t) setting]) > 0.004f; };
         const auto forEachCorner = [&] (auto&& use) // (position of A, position of B, only A, only B, both)
         {
             for (size_t a = 0; a < na; ++a)
@@ -1310,7 +1310,7 @@ void explainPairs (const ScanResult& r, Explanation& out)
                      + ") that neither adds alone. " + (rest < 0.05 * trait.least ? String ("Moving only one of them doesn't cause any.") : "Moving only one of them gives at most " + trait.shown (rest) + ".");
             });
 
-        // When only one of the two depends on the other (such as a Mix knob at 0), say just that, once, below.
+        // When only one of the two depends on the other (such as a Mix setting at 0), say just that, once, below.
         // When each needs the other, it is a real joint effect
         if (best.isNotEmpty() && aNeedsB == bNeedsA)
         {
@@ -1336,7 +1336,7 @@ void explainPairs (const ScanResult& r, Explanation& out)
                                          + shown (both) + " instead of about " + shown (expected) + "." , first + " + " + second + ": " + shown (both) + " " + what.upToFirstOccurrenceOf (" (", false, false) };
                     if (extra < 0 && lookForLess && score > less.score)
                     {
-                        // One knob takes away much of what the other adds
+                        // One setting takes away much of what the other adds
                         const auto aAdds = value (onlyA) >= value (onlyB);
                         const auto adds = aAdds ? value (onlyA) : value (onlyB);
                         if (adds < value (none) + least || both > 0.6 * adds || stillThere (bothAt) > both + 0.01) return; // quote the reading that stays highest
@@ -1355,17 +1355,17 @@ void explainPairs (const ScanResult& r, Explanation& out)
     }
 
     // Say "nothing works while X is off" once instead of for every pair
-    for (auto& [where, knobs] : switchedOff)
+    for (auto& [where, settings] : switchedOff)
     {
         auto others = hasEffect;
         others.erase (where.first);
         StringArray names;
-        for (auto k : knobs) names.add (name (k));
+        for (auto k : settings) names.add (name (k));
         StringArray left; // what still works
-        for (auto k : others) if (knobs.count (k) == 0) left.add (name (k));
-        out.togetherGlance.add (at (where.first, where.second) + (left.isEmpty() && knobs.size() >= 2 ? String (" disables all other controls")
-                                                                  : left.size() <= 2 && knobs.size() >= 3 ? " disables everything except " + joined (left) : " disables " + joined (names)));
-        if (knobs.size() >= 2 && std::includes (knobs.begin(), knobs.end(), others.begin(), others.end()))
+        for (auto k : others) if (settings.count (k) == 0) left.add (name (k));
+        out.togetherGlance.add (at (where.first, where.second) + (left.isEmpty() && settings.size() >= 2 ? String (" disables all other controls")
+                                                                  : left.size() <= 2 && settings.size() >= 3 ? " disables everything except " + joined (left) : " disables " + joined (names)));
+        if (settings.size() >= 2 && std::includes (settings.begin(), settings.end(), others.begin(), others.end()))
             out.together.add ("With " + at (where.first, where.second) + ", none of the other controls has any effect.");
         else
             out.together.add ("With " + at (where.first, where.second) + ", " + joined (names) + (names.size() > 1 ? " have" : " has") + " no measurable effect.");
@@ -1396,44 +1396,44 @@ std::vector<Finding> describeSettings (const Measurement& m, const Measurement& 
     return describeChange ({ &untouched(), &m }, { "", "" }, { 0.0f, 1.0f }, Wording::comparedWithDry, variation);
 }
 
-// The round that the explanation of a knob is based on
-static const KnobRun* runFor (const ScanResult& r, int knob)
+// The round that the explanation of a setting is based on
+static const SettingRun* runFor (const ScanResult& r, int setting)
 {
-    for (auto& x : r.workingFound ? r.whileWorking : r.alone) if (x.knob == knob) return &x;
+    for (auto& x : r.workingFound ? r.whileWorking : r.alone) if (x.setting == setting) return &x;
     return nullptr;
 }
 
 StringArray compareScans (const ScanResult& before, const ScanResult& now)
 {
     StringArray names;
-    if (before.knobs.size() != now.knobs.size()) return { "the list of controls itself" };
+    if (before.settings.size() != now.settings.size()) return { "the list of controls itself" };
     if (difference (before.atStart, now.atStart) > 0.5) names.add ("the starting settings");
     for (auto& run : now.alone)
         for (auto& old : before.alone)
-            if (old.knob == run.knob && old.points.size() == run.points.size())
+            if (old.setting == run.setting && old.points.size() == run.points.size())
                 for (size_t i = 0; i < run.points.size(); ++i)
                     if (old.points[i].ok != run.points[i].ok || (run.points[i].ok && difference (old.points[i].m, run.points[i].m) > 0.5))
                     {
-                        names.add (now.knobs[(size_t) run.knob].name);
+                        names.add (now.settings[(size_t) run.setting].name);
                         break;
                     }
     return names;
 }
 
 //==============================================================================
-KnobNow describeKnobNow (const ScanResult& r, const Explanation& e, int knob, const std::vector<float>& current)
+SettingNow describeOneSettingNow (const ScanResult& r, const Explanation& e, int setting, const std::vector<float>& current)
 {
-    KnobNow now;
-    if (! isPositiveAndBelow (knob, (int) r.knobs.size()) || current.size() < r.knobs.size()) { now.glance = "This control wasn't in the scan. Press Scan again."; return now; }
-    const auto& info = r.knobs[(size_t) knob];
+    SettingNow now;
+    if (! isPositiveAndBelow (setting, (int) r.settings.size()) || current.size() < r.settings.size()) { now.glance = "This control wasn't in the scan. Press Scan again."; return now; }
+    const auto& info = r.settings[(size_t) setting];
     if (info.skip.isNotEmpty()) { now.glance = "Not tested. " + info.skip; return now; }
-    const auto* run = runFor (r, knob);
+    const auto* run = runFor (r, setting);
     const auto audible = [] (const ScanPoint& p) { return p.ok && (p.m["gain_q"] >= -90.0 || p.m["gain_l"] >= -90.0); };
     int nearest = -1, reference = -1;
     if (run != nullptr)
         for (int i = 0; i < (int) run->points.size(); ++i)
         {
-            const auto distance = [&] (int p) { return std::abs (info.positions[(size_t) p] - current[(size_t) knob]); };
+            const auto distance = [&] (int p) { return std::abs (info.positions[(size_t) p] - current[(size_t) setting]); };
             if (reference < 0 && audible (run->points[(size_t) i])) reference = i;
             if (run->points[(size_t) i].ok && (nearest < 0 || distance (i) < distance (nearest))) nearest = i;
         }
@@ -1455,8 +1455,8 @@ KnobNow describeKnobNow (const ScanResult& r, const Explanation& e, int knob, co
 
     const auto& base = r.workingFound ? r.working : r.start;
     StringArray far;
-    for (auto& k : e.knobs)
-        if (k.knob != knob && k.matters && std::abs (current[(size_t) k.knob] - base[(size_t) k.knob]) > (r.knobs[(size_t) k.knob].isSwitch ? 0.02f : 0.15f)) far.add (k.name);
+    for (auto& k : e.settings)
+        if (k.setting != setting && k.matters && std::abs (current[(size_t) k.setting] - base[(size_t) k.setting]) > (r.settings[(size_t) k.setting].isSwitch ? 0.02f : 0.15f)) far.add (k.name);
     if (far.size() > 4) { const auto more = far.size() - 3; far.removeRange (3, far.size()); far.add (String (more) + " others"); }
     if (! far.isEmpty())
         now.cautions.add (joined (far) + (far.size() > 1 ? " are" : " is") + " set very differently from the scan, so the amounts may differ.");
@@ -1464,12 +1464,12 @@ KnobNow describeKnobNow (const ScanResult& r, const Explanation& e, int knob, co
 }
 
 //==============================================================================
-std::vector<Graph> graphsFor (const ScanResult& r, const KnobExplanation& k, bool withTiny)
+std::vector<Graph> graphsFor (const ScanResult& r, const SettingExplanation& k, bool withTiny)
 {
     std::vector<Graph> all;
-    const auto* run = runFor (r, k.knob);
+    const auto* run = runFor (r, k.setting);
     if (run == nullptr) return all;
-    const auto& info = r.knobs[(size_t) k.knob];
+    const auto& info = r.settings[(size_t) k.setting];
     using Reading = std::function<double (const Measurement&)>;
     const auto none = std::numeric_limits<double>::quiet_NaN();
     const auto named = [] (const char* name) -> Reading { return [n = String (name)] (const Measurement& m) { return m[n]; }; };
@@ -1562,7 +1562,7 @@ std::vector<Graph> graphsFor (const ScanResult& r, const KnobExplanation& k, boo
 }
 
 //==============================================================================
-// Kinds of readings that move without any knob being touched
+// Kinds of readings that move without any setting being touched
 static StringArray varyingKinds (const ScanResult& r)
 {
     StringArray kinds;
@@ -1592,13 +1592,13 @@ Explanation explain (const ScanResult& r)
     if (r.comparedWithLast)
         e.repeatability = r.differsFromLast.isEmpty() ? String ("This scan matches the one before it.") : "Measured differently from the scan before: " + joined (r.differsFromLast) + ".";
 
-    const auto settings = [&] (const std::vector<float>& values, int except)
+    const auto valuesText = [&] (const std::vector<float>& values, int except)
     {
         StringArray s;
-        for (size_t i = 0; i < r.knobs.size(); ++i)
-            if ((int) i != except && r.knobs[i].skip.isEmpty() && ! approximatelyEqual (values[i], r.start[i]))
+        for (size_t i = 0; i < r.settings.size(); ++i)
+            if ((int) i != except && r.settings[i].skip.isEmpty() && ! approximatelyEqual (values[i], r.start[i]))
             {
-                const auto& k = r.knobs[i];
+                const auto& k = r.settings[i];
                 size_t nearest = 0;
                 for (size_t p = 0; p < k.positions.size(); ++p)
                     if (std::abs (k.positions[p] - values[i]) < std::abs (k.positions[nearest] - values[i])) nearest = p;
@@ -1607,28 +1607,28 @@ Explanation explain (const ScanResult& r)
         return s;
     };
 
-    for (int k = 0; k < (int) r.knobs.size(); ++k)
+    for (int k = 0; k < (int) r.settings.size(); ++k)
     {
-        const auto& info = r.knobs[(size_t) k];
+        const auto& info = r.settings[(size_t) k];
         if (info.skip.isNotEmpty())
         {
             e.skipped.add (info.name + ": " + info.skip);
             e.skippedNames.add (info.name);
             continue;
         }
-        const auto runOf = [&] (const std::vector<KnobRun>& list) -> const KnobRun* { for (auto& x : list) if (x.knob == k) return &x; return nullptr; };
+        const auto runOf = [&] (const std::vector<SettingRun>& list) -> const SettingRun* { for (auto& x : list) if (x.setting == k) return &x; return nullptr; };
         const auto* alone = runOf (r.alone);
         const auto* working = r.workingFound ? runOf (r.whileWorking) : nullptr;
         const auto* used = working != nullptr ? working : alone;
         if (used == nullptr) continue;
 
-        KnobExplanation x;
-        x.knob = k;
+        SettingExplanation x;
+        x.setting = k;
         x.title = info.name + (info.isSwitch ? " (switch: " + joined (StringArray (info.texts.data(), (int) info.texts.size()), " / ").replace (", ", " / ") + ")"
                                              : " (" + info.texts.front() + " to " + info.texts.back() + ")");
         const auto measured = std::count_if (used->points.begin(), used->points.end(), [] (auto& p) { return p.ok; });
         String problem;
-        for (auto& f : r.failures) if (f.knobs.size() == 1 && f.knobs[0] == k) problem = f.what;
+        for (auto& f : r.failures) if (f.settings.size() == 1 && f.settings[0] == k) problem = f.what;
         x.findings = describeRun (r, *used);
         for (auto& p : used->points) if (p.ok && used->points.front().ok && difference (used->points.front().m, p.m) > 0.5) x.matters = true;
         if (measured >= 2)
@@ -1638,7 +1638,7 @@ Explanation explain (const ScanResult& r)
                 for (auto& p : used->points) if (p.ok) { low = jmin (low, p.m[reading]); high = jmax (high, p.m[reading]); }
                 const auto itself = r.variation[reading];
                 if (high - low >= 0.02 && high - low <= 2.0 * itself)
-                    x.withinVariation.add (String (what) + " moves by " + number (high - low) + unit + ", which is no more than the normal variation without touching any knob (" + number (itself) + unit + ").");
+                    x.withinVariation.add (String (what) + " moves by " + number (high - low) + unit + ", which is no more than the normal variation without changing any setting (" + number (itself) + unit + ").");
             }
         x.effects = effectList (x.findings);
         x.name = info.name;
@@ -1656,7 +1656,7 @@ Explanation explain (const ScanResult& r)
         // Does it bring in everything the plugin does, from nothing?
         const auto& ends = *used;
         if (ends.points.front().ok && ends.points.back().ok && difference (untouched(), r.atStart) > 1.0
-            && difference (untouched(), ends.points.front().m) < 0.1 && difference (r.atStart, ends.points.back().m) < 0.3 && r.knobs.size() > 1)
+            && difference (untouched(), ends.points.front().m) < 0.1 && difference (r.atStart, ends.points.back().m) < 0.3 && r.settings.size() > 1)
             x.glance = info.isSwitch ? "Turns the whole effect on or off" : "Dry/wet: blends in the whole effect";
         if (x.glance.isEmpty()) x.glance = x.findings.empty() ? "No effect found with these tests" : "Only tiny changes";
         if (measured < 2)                x.glance = "Not measured: " + (problem.isNotEmpty() ? problem + " during the test" : String ("the tests failed"));
@@ -1665,14 +1665,14 @@ Explanation explain (const ScanResult& r)
         else if (std::none_of (x.findings.begin(), x.findings.end(), [] (auto& f) { return ! f.tiny; }))
             x.notes.add (x.findings.empty() ? "No effect found with these tests." : "No clearly audible effect found with these tests, only the tiny changes listed.");
         if (used->points.front().ok && difference (untouched(), used->points.front().m) < 0.1 && difference (untouched(), r.atStart) > 1.0)
-            x.notes.add ("At " + (info.isSwitch ? "\"" + info.texts.front() + "\"" : info.texts.front()) + " the output is identical to the input (with the other knobs at their starting positions).");
+            x.notes.add ("At " + (info.isSwitch ? "\"" + info.texts.front() + "\"" : info.texts.front()) + " the output is identical to the input (with the other settings at their starting positions).");
         if (info.doubt.isNotEmpty()) x.notes.add (info.doubt);
 
         if (working != nullptr && ! r.workingIsStart)
         {
             const auto first = describeRun (r, *alone);
             const auto clear = [] (const std::vector<Finding>& f, const String& kind) { return std::any_of (f.begin(), f.end(), [&] (auto& i) { return ! i.tiny && i.kind == kind; }); };
-            const auto others = settings (r.working, k);
+            const auto others = valuesText (r.working, k);
             StringArray onlyWorking, onlyAlone;
             for (auto& f : x.findings) if (! f.tiny && f.effect.isNotEmpty() && ! clear (first, f.kind)) onlyWorking.addIfNotAlreadyThere (f.effect);
             for (auto& f : first) if (! f.tiny && ! clear (x.findings, f.kind)) onlyAlone.addIfNotAlreadyThere (f.text);
@@ -1685,8 +1685,8 @@ Explanation explain (const ScanResult& r)
         }
         const auto missing = std::count_if (used->points.begin(), used->points.end(), [] (auto& p) { return ! p.ok; });
         for (auto& f : r.failures)
-            if (f.knobs.size() == 1 && f.knobs[0] == k) { x.notes.add ("While testing this knob " + f.what + ", so " + String (missing) + " of its positions could not be measured."); break; }
-        e.knobs.push_back (x);
+            if (f.settings.size() == 1 && f.settings[0] == k) { x.notes.add ("While testing this setting " + f.what + ", so " + String (missing) + " of its positions could not be measured."); break; }
+        e.settings.push_back (x);
     }
 
     if (r.pairsDropped)
@@ -1698,25 +1698,25 @@ Explanation explain (const ScanResult& r)
         explainPairs (r, e);
     e.startGlance = glanceOf (e.beforeTouching, 3);
     if (e.startGlance.isEmpty()) e.startGlance = "No clear change";
-    if (e.knobs.size() > 1)
+    if (e.settings.size() > 1)
         e.basis = ! r.workingFound ? String ("Measured at the starting settings (no setting was found where a main effect clearly works).")
                 : r.workingIsStart ? String ("Measured at the starting settings, where the main effect already works.")
-                                   : "Measured with the main effect working: " + joined (settings (r.working, -1)) + ".";
+                                   : "Measured with the main effect working: " + joined (valuesText (r.working, -1)) + ".";
 
-    if (! r.workingFound)            e.notes.add ("No setting was found where a main effect clearly works, so every knob was tested with the others at their starting positions.");
-    else if (r.workingIsStart)       e.notes.add ("The plugin's main effect already works at its starting settings, so every knob was tested with the others at their starting positions.");
-    else if (e.knobs.size() > 1)     e.notes.add ("Some knobs only matter while the main effect is working. So each knob is explained with this setting: " + joined (settings (r.working, -1)) + ".");
+    if (! r.workingFound)            e.notes.add ("No combination of values was found where a main effect clearly works, so every setting was tested with the others at their starting positions.");
+    else if (r.workingIsStart)       e.notes.add ("The plugin's main effect already works at its starting values, so every setting was tested with the others at their starting positions.");
+    else if (e.settings.size() > 1)     e.notes.add ("Some settings only matter while the main effect is working. So each one is explained with these values: " + joined (valuesText (r.working, -1)) + ".");
     int varying = 0;
     for (size_t i = 0; i < r.variation.values.size(); ++i) if (r.variation.values[i] > 0.1) ++varying;
-    if (varying > 0) e.notes.add ("Some readings change a little by themselves, even when no knob moves: " + joined (varyingKinds (r)) + " (" + String (varying) + " of " + String (r.variation.values.size()) + " readings). Changes no bigger than that are listed as normal variation.");
+    if (varying > 0) e.notes.add ("Some readings change a little by themselves, even when no setting changes: " + joined (varyingKinds (r)) + " (" + String (varying) + " of " + String (r.variation.values.size()) + " readings). Changes no bigger than that are listed as normal variation.");
     if (! r.selfCheck.empty() && wrong.isEmpty()) e.notes.add ("Self-check passed: a built-in effect with known answers measured correctly (" + String (r.selfCheck.size()) + " readings).");
     if (e.repeatability.isNotEmpty()) e.notes.add (e.repeatability);
     e.notes.add ("Test signals: pink noise at -42, -26 and -12 dBFS RMS (gain, EQ, stereo), sines at 100 Hz and 1 kHz (THD, noise), a 1 kHz level ladder from -60 to 0 dBFS (gain reduction, threshold, ratio), level steps (attack and release, 63% times), a sweep (delay, reverb), a chord (modulation) and a voice recording.");
-    if (e.knobs.size() > 1) e.notes.add ("Knobs were tested one at a time and in pairs. Effects that need three or more knobs at once may be missed.");
-    if (std::any_of (r.knobs.begin(), r.knobs.end(), [] (auto& k) { return ! k.isSwitch && k.skip.isEmpty(); })) e.notes.add ("Smooth knobs were tested every 5% of their travel, so something that only happens between two of those points may be missed.");
+    if (e.settings.size() > 1) e.notes.add ("Settings were tested one at a time and in pairs. Effects that need three or more settings at once may be missed.");
+    if (std::any_of (r.settings.begin(), r.settings.end(), [] (auto& k) { return ! k.isSwitch && k.skip.isEmpty(); })) e.notes.add ("Smooth settings were tested every 5% of their range, so something that only happens between two of those points may be missed.");
     for (auto& f : r.failures)
-        if (f.knobs.empty()) e.notes.add ("While testing a mix of settings " + f.what + ". Those tests were skipped.");
-        else if (f.knobs.size() == 2) e.notes.add ("While testing " + r.knobs[(size_t) f.knobs[0]].name + " and " + r.knobs[(size_t) f.knobs[1]].name + " together, " + f.what + ". That test was skipped.");
+        if (f.settings.empty()) e.notes.add ("While testing a mix of settings " + f.what + ". Those tests were skipped.");
+        else if (f.settings.size() == 2) e.notes.add ("While testing " + r.settings[(size_t) f.settings[0]].name + " and " + r.settings[(size_t) f.settings[1]].name + " together, " + f.what + ". That test was skipped.");
     return e;
 }
 
@@ -1731,13 +1731,13 @@ void dropPairs (ScanResult& r, const Explanation& e)
 String Explanation::toGlance() const
 {
     int widest = 0;
-    for (auto& k : knobs) widest = jmax (widest, k.name.length());
+    for (auto& k : settings) widest = jmax (widest, k.name.length());
     widest = jmin (widest, 24) + 3;
     String t;
     t << name << "\n";
     for (auto& w : warnings) t << "WARNING: " << w << "\n";
     t << "At its starting settings: " << startGlance << "\n\n";
-    for (auto& k : knobs) t << k.name.paddedRight (' ', jmax (widest, k.name.length() + 1)) << k.glance << "\n";
+    for (auto& k : settings) t << k.name.paddedRight (' ', jmax (widest, k.name.length() + 1)) << k.glance << "\n";
     if (! togetherGlance.isEmpty()) t << "\nTogether:\n";
     for (auto& s : togetherGlance) t << "  " << s << "\n";
     if (! skippedNames.isEmpty()) t << "\nSkipped (not tested): " << skippedNames.joinIntoString (", ") << "\n";
@@ -1750,7 +1750,7 @@ String Explanation::toText() const
     const String line = "\n";
     t << name << line << String::repeatedString ("=", name.length()) << line << line;
     for (auto& w : warnings) t << "WARNING: " << w << line << line;
-    t << "Amounts are the largest change over the knob's travel, compared with 0% (for switches: with the first position)." << line << line;
+    t << "Amounts are the largest change over the setting's range, compared with 0% (for switches: with the first position)." << line << line;
 
     const auto list = [&] (const std::vector<Finding>& f, bool tiny)
     {
@@ -1764,7 +1764,7 @@ String Explanation::toText() const
     if (any (beforeTouching, true)) { t << "  Tiny changes:" << line; list (beforeTouching, true); }
 
     t << line << "CONTROLS" << line;
-    for (auto& k : knobs)
+    for (auto& k : settings)
     {
         t << line << k.title << line;
         list (k.findings, false);

@@ -267,11 +267,11 @@ AudioBuffer<float> Measurer::run (Target& t, const AudioBuffer<float>& input)
     return out;
 }
 
-Measurement Measurer::measure (Target& t, const std::vector<float>& knobValues)
+Measurement Measurer::measure (Target& t, const std::vector<float>& settingValues)
 {
     Measurement m;
     broken = false;
-    t.begin (knobValues);
+    t.begin (settingValues);
     impulse (t, m); // first: it finds the delay used to line up the other tests
     noise (t, m);
     movement (t, m);
@@ -856,7 +856,7 @@ void Measurer::movement (Target& t, Measurement& m)
 }
 
 //==============================================================================
-// The voice recording: some knobs only react to a real voice
+// The voice recording: some settings only react to a real voice
 void Measurer::voiceTest (Target& t, Measurement& m)
 {
     if (voice.getNumSamples() < 48000)

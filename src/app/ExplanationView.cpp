@@ -5,19 +5,19 @@ using namespace juce;
 using Style = RichText::Style;
 
 //==============================================================================
-// All knobs by name, each with a small dial that shows where it is
+// All settings by name, each with a small dial that shows where it is
 class ExplanationView::Names final : public Component
 {
 public:
     std::function<void (int)> onPick;
 
-    void setKnobs (const std::vector<KnobExplanation>& list, const ScanResult& r)
+    void setSettings (const std::vector<SettingExplanation>& list, const ScanResult& r)
     {
         buttons.clear();
         for (auto& k : list)
         {
-            auto* b = buttons.add (new Pick (k.name, k.knob, r.knobs[(size_t) k.knob].isSwitch));
-            b->onClick = [this, n = k.knob] { if (onPick) onPick (n); };
+            auto* b = buttons.add (new Pick (k.name, k.setting, r.settings[(size_t) k.setting].isSwitch));
+            b->onClick = [this, n = k.setting] { if (onPick) onPick (n); };
             addAndMakeVisible (b);
         }
         resized(); // the size may stay the same while the buttons are new
@@ -26,16 +26,16 @@ public:
     void setValues (const std::vector<float>& v)
     {
         for (auto* b : buttons)
-            if (isPositiveAndBelow (b->knob, (int) v.size()) && ! approximatelyEqual (std::exchange (b->value, v[(size_t) b->knob]), v[(size_t) b->knob])) b->repaint();
+            if (isPositiveAndBelow (b->setting, (int) v.size()) && ! approximatelyEqual (std::exchange (b->value, v[(size_t) b->setting]), v[(size_t) b->setting])) b->repaint();
     }
 
-    Rectangle<int> select (int knob)
+    Rectangle<int> select (int setting)
     {
         Rectangle<int> place;
         for (auto* b : buttons)
         {
-            b->setToggleState (b->knob == knob, dontSendNotification);
-            if (b->knob == knob) place = b->getBounds();
+            b->setToggleState (b->setting == setting, dontSendNotification);
+            if (b->setting == setting) place = b->getBounds();
         }
         return place;
     }
@@ -55,7 +55,7 @@ private:
 
     struct Pick final : public Button
     {
-        Pick (const String& n, int k, bool s) : Button (n), knob (k), isSwitch (s) { setMouseCursor (MouseCursor::PointingHandCursor); setTooltip ({}); }
+        Pick (const String& n, int k, bool s) : Button (n), setting (k), isSwitch (s) { setMouseCursor (MouseCursor::PointingHandCursor); setTooltip ({}); }
 
         void paintButton (Graphics& g, bool over, bool) override
         {
@@ -75,7 +75,7 @@ private:
             g.drawFittedText (getName(), words.toNearestInt(), Justification::centredLeft, 2, 0.8f);
         }
 
-        const int knob;
+        const int setting;
         const bool isSwitch;
         float value = 0;
     };
@@ -91,14 +91,14 @@ ExplanationView::ExplanationView() : names (std::make_unique<Names>())
         tabs[(size_t) i].onClick = [this, i] { setTab ((Tab) i); };
         addChildComponent (tabs[(size_t) i]);
     }
-    for (auto t : { knobs, together, about }) tabs[(size_t) t].setVisible (true);
-    names->onPick = [this] (int k) { selectKnob (k); };
+    for (auto t : { settings, together, about }) tabs[(size_t) t].setVisible (true);
+    names->onPick = [this] (int k) { selectSetting (k); };
     names->setBufferedToImage (true);
     namesView.setViewedComponent (names.get(), false);
     namesView.setScrollBarsShown (true, false);
     addChildComponent (namesView);
     addAndMakeVisible (column);
-    tabs[knobs].setToggleState (true, dontSendNotification);
+    tabs[settings].setToggleState (true, dontSendNotification);
 }
 
 ExplanationView::~ExplanationView() = default;
@@ -108,9 +108,9 @@ void ExplanationView::setScan (const FinishedScan& s, bool pluginWasUpdated)
     const auto samePlugin = s.pluginPath == scan.pluginPath;
     scan = s;
     updated = pluginWasUpdated;
-    names->setKnobs (scan.explanation->knobs, *scan.result);
-    if (! samePlugin || selected() == nullptr) knob = scan.explanation->knobs.empty() ? -1 : scan.explanation->knobs.front().knob;
-    names->select (knob);
+    names->setSettings (scan.explanation->settings, *scan.result);
+    if (! samePlugin || selected() == nullptr) setting = scan.explanation->settings.empty() ? -1 : scan.explanation->settings.front().setting;
+    names->select (setting);
     names->setValues (values);
     resized();
     rebuild (true);
@@ -119,7 +119,7 @@ void ExplanationView::setScan (const FinishedScan& s, bool pluginWasUpdated)
 void ExplanationView::setMessage (const String& m)
 {
     scan = {};
-    knob = -1;
+    setting = -1;
     message = m;
     resized();
     rebuild (true);
@@ -134,7 +134,7 @@ void ExplanationView::setShow (Show s)
 
 void ExplanationView::setTab (Tab t)
 {
-    if (t == now && nowPanel == nullptr) t = knobs;
+    if (t == now && nowPanel == nullptr) t = settings;
     for (int i = 0; i < 4; ++i) tabs[(size_t) i].setToggleState (i == t, dontSendNotification);
     if (std::exchange (tab, t) == t) return;
     resized();
@@ -148,15 +148,15 @@ void ExplanationView::setNowPanel (Component* c)
     nowPanel = c;
     tabs[now].setVisible (c != nullptr);
     if (c != nullptr) addAndMakeVisible (c);
-    setTab (c != nullptr ? now : tab == now ? knobs : tab);
+    setTab (c != nullptr ? now : tab == now ? settings : tab);
     resized();
 }
 
-void ExplanationView::selectKnob (int k)
+void ExplanationView::selectSetting (int k)
 {
-    if (scan.explanation == nullptr || k == knob) return;
-    if (std::none_of (scan.explanation->knobs.begin(), scan.explanation->knobs.end(), [k] (auto& x) { return x.knob == k; })) return;
-    knob = k;
+    if (scan.explanation == nullptr || k == setting) return;
+    if (std::none_of (scan.explanation->settings.begin(), scan.explanation->settings.end(), [k] (auto& x) { return x.setting == k; })) return;
+    setting = k;
     const auto place = names->select (k);
     if (place.getY() < namesView.getViewPositionY() || place.getBottom() > namesView.getViewPositionY() + namesView.getHeight())
         namesView.setViewPosition (0, jmax (0, place.getY() - Names::rowHeight));
@@ -168,17 +168,17 @@ void ExplanationView::setCurrentValues (const std::vector<float>& v, const Strin
     values = v;
     texts = t;
     names->setValues (values);
-    if (isPositiveAndBelow (knob, (int) values.size()))
+    if (isPositiveAndBelow (setting, (int) values.size()))
     {
-        for (auto* g : graphs) g->setCurrentPosition (values[(size_t) knob] * 100.0);
-        if (nameView != nullptr) nameView->setValue (texts[knob]);
+        for (auto* g : graphs) g->setCurrentPosition (values[(size_t) setting] * 100.0);
+        if (nameView != nullptr) nameView->setValue (texts[setting]);
     }
 }
 
-const KnobExplanation* ExplanationView::selected() const
+const SettingExplanation* ExplanationView::selected() const
 {
     if (scan.explanation != nullptr)
-        for (auto& k : scan.explanation->knobs) if (k.knob == knob) return &k;
+        for (auto& k : scan.explanation->settings) if (k.setting == setting) return &k;
     return nullptr;
 }
 
@@ -193,7 +193,7 @@ ExplanationView::Lines ExplanationView::warnings() const
 }
 
 // The first line is the overview; Details and Tiny changes add the rest
-ExplanationView::Lines ExplanationView::knobLines (const KnobExplanation& k) const
+ExplanationView::Lines ExplanationView::settingLines (const SettingExplanation& k) const
 {
     Lines lines { { k.glance, Style::soft, k.name } };
     if (show.details)
@@ -218,7 +218,7 @@ ExplanationView::Lines ExplanationView::togetherLines() const
     const auto& e = *scan.explanation;
     Lines l;
     for (auto& s : show.details ? e.together : e.togetherGlance) l.push_back ({ s });
-    if (l.empty()) l.push_back ({ "No knobs found that do something special together." });
+    if (l.empty()) l.push_back ({ "No settings found that do something special together." });
     return l;
 }
 
@@ -230,7 +230,7 @@ std::vector<std::pair<String, String>> ExplanationView::facts() const
     if (e.repeatability.isNotEmpty()) f.push_back ({ "Repeatable", e.repeatability });
     if (e.basis.isNotEmpty())         f.push_back ({ "Measured", e.basis });
     if (! e.skippedNames.isEmpty() && ! show.details) f.push_back ({ "Not tested", e.skippedNames.joinIntoString (", ") + ". Press Details to see why." });
-    if (e.knobs.size() > 1 && ! show.details)         f.push_back ({ "May be missed", "Effects that need three or more knobs at once may be missed." });
+    if (e.settings.size() > 1 && ! show.details)         f.push_back ({ "May be missed", "Effects that need three or more settings at once may be missed." });
     f.push_back ({ "Starting settings", e.startGlance });
     f.push_back ({ "Scanned", Time::fromISO8601 (r.date).formatted ("%d %b %Y, %H:%M") + "." });
     return f;
@@ -296,10 +296,10 @@ void ExplanationView::rebuild (bool toTop)
         }
         else if (const auto* k = selected())
         {
-            nameView = &column.add (new NameView (k->name, isPositiveAndBelow (knob, texts.size()) ? texts[knob] : String()), 4);
-            auto lines = knobLines (*k);
+            nameView = &column.add (new NameView (k->name, isPositiveAndBelow (setting, texts.size()) ? texts[setting] : String()), 4);
+            auto lines = settingLines (*k);
             lines.front().lead.clear();
-            const auto plain = Plain::knob (*scan.result, *k);
+            const auto plain = Plain::setting (*scan.result, *k);
             if (lines.front().text + "." == plain) lines.erase (lines.begin()); // not twice the same
             text ({ { plain, Style::lead } }, 2);
             const auto rest = lines.empty() ? Lines() : Lines (lines.begin() + (lines.front().style == Style::soft ? 1 : 0), lines.end());
@@ -319,14 +319,17 @@ void ExplanationView::resized()
 {
     auto area = getLocalBounds();
     auto row = area.removeFromTop (44);
+    int shown = 0, used = 0;
+    for (auto& t : tabs) if (t.isVisible()) { ++shown; used += t.idealWidth() + 2; }
+    const auto gap = jlimit (6, 24, (row.getWidth() - used) / jmax (1, shown - 1)); // closer only when a narrow window would cut a tab off
     for (auto& t : tabs)
-        if (t.isVisible()) { t.setBounds (row.removeFromLeft (t.idealWidth() + 2).withSizeKeepingCentre (t.idealWidth() + 2, 36)); row.removeFromLeft (24); }
+        if (t.isVisible()) { t.setBounds (row.removeFromLeft (t.idealWidth() + 2).withSizeKeepingCentre (t.idealWidth() + 2, 36)); row.removeFromLeft (gap); }
     area.removeFromTop (14);
 
     const auto showNow = tab == now && nowPanel != nullptr;
     if (nowPanel != nullptr) { nowPanel->setVisible (showNow); nowPanel->setBounds (area); }
     column.setVisible (! showNow);
-    const auto showNames = tab == knobs && scan.explanation != nullptr && ! scan.explanation->knobs.empty();
+    const auto showNames = tab == settings && scan.explanation != nullptr && ! scan.explanation->settings.empty();
     namesView.setVisible (showNames);
     if (showNames)
     {
@@ -343,7 +346,7 @@ String ExplanationView::getPlainText() const
     if (scan.explanation == nullptr) return message;
     auto all = warnings();
     const auto add = [&] (const Lines& l) { all.insert (all.end(), l.begin(), l.end()); };
-    for (auto& k : scan.explanation->knobs) { add (knobLines (k)); all.push_back ({ Plain::knob (*scan.result, k) }); }
+    for (auto& k : scan.explanation->settings) { add (settingLines (k)); all.push_back ({ Plain::setting (*scan.result, k) }); }
     add (togetherLines());
     for (auto& [name, fact] : facts()) all.push_back ({ fact, Style::body, name + ":" });
     return RichText::toPlainText (all);
@@ -353,6 +356,6 @@ int ExplanationView::getNumGraphs() const
 {
     if (scan.explanation == nullptr || ! show.graphs) return 0;
     size_t n = 0;
-    for (auto& k : scan.explanation->knobs) n += graphsFor (*scan.result, k, show.tiny).size();
+    for (auto& k : scan.explanation->settings) n += graphsFor (*scan.result, k, show.tiny).size();
     return (int) n;
 }

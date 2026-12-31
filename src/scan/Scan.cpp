@@ -165,7 +165,7 @@ private:
 struct Test
 {
     ScanPoint* result = nullptr;
-    std::vector<int> knobs; // which knobs to blame if it goes wrong
+    std::vector<int> settings; // which settings to blame if it goes wrong
 };
 
 class Runner
@@ -230,7 +230,7 @@ public:
         return ! cancelled();
     }
 
-    bool isBlamed (int knob) const { return blamed.count (knob) != 0; }
+    bool isBlamed (int setting) const { return blamed.count (setting) != 0; }
 
 private:
     bool cancelled() const { return options.cancel != nullptr && *options.cancel; }
@@ -239,9 +239,9 @@ private:
     {
         {
             const std::lock_guard lock (mutex);
-            for (auto k : test.knobs)
+            for (auto k : test.settings)
                 if (blamed.count (k) != 0) return;            // already caused a crash or freeze twice
-            if (blamedTogether.count (test.knobs) != 0) return;
+            if (blamedTogether.count (test.settings) != 0) return;
         }
         String what;
         for (int attempt = 0; attempt < 2; ++attempt)
@@ -274,9 +274,9 @@ private:
             what = a == Worker::Answer::crashed ? "the plugin crashed" : "the plugin froze";
         }
         const std::lock_guard lock (mutex);
-        const auto already = test.knobs.size() == 1 ? ! blamed.insert (test.knobs[0]).second : ! blamedTogether.insert (test.knobs).second;
+        const auto already = test.settings.size() == 1 ? ! blamed.insert (test.settings[0]).second : ! blamedTogether.insert (test.settings).second;
         if (already) return; // two workers ran into the same problem at the same moment
-        result.failures.push_back ({ test.knobs, what });
+        result.failures.push_back ({ test.settings, what });
     }
 
     const ScanOptions& options;
@@ -292,24 +292,24 @@ private:
     int testsTimed = 0;
 };
 
-std::vector<Test> testsFor (std::vector<KnobRun>& runs)
+std::vector<Test> testsFor (std::vector<SettingRun>& runs)
 {
     std::vector<Test> tests;
     for (auto& r : runs)
         for (auto& p : r.points)
-            tests.push_back ({ &p, { r.knob } });
+            tests.push_back ({ &p, { r.setting } });
     return tests;
 }
 
-std::vector<KnobRun> makeRuns (const ScanResult& r, const std::vector<float>& others)
+std::vector<SettingRun> makeRuns (const ScanResult& r, const std::vector<float>& others)
 {
-    std::vector<KnobRun> runs;
-    for (int k = 0; k < (int) r.knobs.size(); ++k)
+    std::vector<SettingRun> runs;
+    for (int k = 0; k < (int) r.settings.size(); ++k)
     {
-        if (r.knobs[(size_t) k].skip.isNotEmpty()) continue;
-        KnobRun run;
-        run.knob = k;
-        for (auto position : r.knobs[(size_t) k].positions)
+        if (r.settings[(size_t) k].skip.isNotEmpty()) continue;
+        SettingRun run;
+        run.setting = k;
+        for (auto position : r.settings[(size_t) k].positions)
         {
             ScanPoint p;
             p.values = others;
@@ -321,7 +321,7 @@ std::vector<KnobRun> makeRuns (const ScanResult& r, const std::vector<float>& ot
     return runs;
 }
 
-// Finds a setting where the plugin's main effect clearly works, changing as few knobs as possible
+// Finds values where the plugin's main effect clearly works, changing as few settings as possible
 bool findWorking (Runner& runner, ScanResult& r)
 {
     const auto compresses = [] (const Measurement& m) { return compressionOf (m) >= 3.0 && m["gain_m"] > -40.0; };
@@ -362,7 +362,7 @@ bool findWorking (Runner& runner, ScanResult& r)
 
     if (! compresses (best.m) && r.alone.size() > 1)
     {
-        // No single knob starts compression, so try mixed settings too
+        // No single setting starts compression, so try mixed settings too
         Random random (99);
         std::vector<ScanPoint> mixed ((size_t) jlimit (24, 96, 12 * (int) r.alone.size()));
         std::vector<Test> tests;
@@ -371,10 +371,10 @@ bool findWorking (Runner& runner, ScanResult& r)
             mixed[i].values = r.start;
             for (auto& run : r.alone)
             {
-                if (runner.isBlamed (run.knob)) continue; // leave a knob that crashes the plugin where it was
-                const auto& p = r.knobs[(size_t) run.knob].positions;
+                if (runner.isBlamed (run.setting)) continue; // leave a setting that crashes the plugin where it was
+                const auto& p = r.settings[(size_t) run.setting].positions;
                 const auto pick = i == 0 ? p.size() - 1 : i == 1 ? 0 : (size_t) random.nextInt ((int) p.size());
-                mixed[i].values[(size_t) run.knob] = p[pick];
+                mixed[i].values[(size_t) run.setting] = p[pick];
             }
             tests.push_back ({ &mixed[i], {} });
         }
@@ -384,10 +384,10 @@ bool findWorking (Runner& runner, ScanResult& r)
             if (auto other = bestOf (mixed); compresses (other.m) || amountOfChange (other.m) > amountOfChange (best.m) * 1.3)
                 best = other;
 
-        // Put back every knob that isn't needed
+        // Put back every setting that isn't needed
         for (auto& run : r.alone)
         {
-            const auto k = (size_t) run.knob;
+            const auto k = (size_t) run.setting;
             if (juce::exactlyEqual (best.values[k], r.start[k])) continue;
             ScanPoint simpler;
             simpler.values = best.values;
@@ -459,9 +459,9 @@ String runScan (const ScanOptions& options, ScanResult& r)
     if (const auto error = runner.open (info); error.isNotEmpty())
         return error;
     r.name = info["name"];
-    if (auto* a = info["knobs"].getArray())
-        for (auto& k : *a) r.knobs.push_back (KnobInfo::fromVar (k));
-    for (auto& k : r.knobs) r.start.push_back (k.start);
+    if (auto* a = info["settings"].getArray())
+        for (auto& k : *a) r.settings.push_back (SettingInfo::fromVar (k));
+    for (auto& k : r.settings) r.start.push_back (k.start);
 
     // First round, with the unchanged starting settings measured several times in between
     r.alone = makeRuns (r, r.start);
@@ -472,15 +472,15 @@ String runScan (const ScanOptions& options, ScanResult& r)
         tests.insert (tests.begin() + (std::ptrdiff_t) (i * tests.size() / 5), Test { &repeats[i], {} });
     const auto few = [&] (int k)
     {
-        const auto n = (int) r.knobs[(size_t) k].positions.size();
+        const auto n = (int) r.settings[(size_t) k].positions.size();
         if (n <= 3) { std::vector<int> all; for (int i = 0; i < n; ++i) all.push_back (i); return all; }
         return std::vector<int> { 0, n / 2, n - 1 };
     };
     int inPairs = 3;
     for (size_t i = 0; i < r.alone.size(); ++i)
-        for (size_t j = i + 1; j < r.alone.size(); ++j) inPairs += (int) (few (r.alone[i].knob).size() * few (r.alone[j].knob).size());
+        for (size_t j = i + 1; j < r.alone.size(); ++j) inPairs += (int) (few (r.alone[i].setting).size() * few (r.alone[j].setting).size());
     runner.later = inPairs + (int) tests.size();
-    if (! runner.run ("Testing each knob alone", tests)) return "Cancelled";
+    if (! runner.run ("Testing each setting alone", tests)) return "Cancelled";
     if (! repeats[0].ok) return "The plugin could not be measured: it crashed or froze at its starting settings.";
     r.atStart = repeats[0].m;
 
@@ -491,7 +491,7 @@ String runScan (const ScanOptions& options, ScanResult& r)
     {
         r.whileWorking = makeRuns (r, r.working);
         runner.later = inPairs;
-        if (! runner.run ("Testing each knob while the main effect works", testsFor (r.whileWorking))) return "Cancelled";
+        if (! runner.run ("Testing each setting while the main effect works", testsFor (r.whileWorking))) return "Cancelled";
     }
 
     // Every pair at a few positions
@@ -499,10 +499,10 @@ String runScan (const ScanOptions& options, ScanResult& r)
     for (size_t i = 0; i < r.alone.size(); ++i)
         for (size_t j = i + 1; j < r.alone.size(); ++j)
         {
-            if (runner.isBlamed (r.alone[i].knob) || runner.isBlamed (r.alone[j].knob)) continue;
+            if (runner.isBlamed (r.alone[i].setting) || runner.isBlamed (r.alone[j].setting)) continue;
             PairRun p;
-            p.a = r.alone[i].knob;
-            p.b = r.alone[j].knob;
+            p.a = r.alone[i].setting;
+            p.b = r.alone[j].setting;
             p.positionsA = few (p.a);
             p.positionsB = few (p.b);
             for (auto a : p.positionsA)
@@ -510,8 +510,8 @@ String runScan (const ScanOptions& options, ScanResult& r)
                 {
                     ScanPoint s;
                     s.values = base;
-                    s.values[(size_t) p.a] = r.knobs[(size_t) p.a].positions[(size_t) a];
-                    s.values[(size_t) p.b] = r.knobs[(size_t) p.b].positions[(size_t) b];
+                    s.values[(size_t) p.a] = r.settings[(size_t) p.a].positions[(size_t) a];
+                    s.values[(size_t) p.b] = r.settings[(size_t) p.b].positions[(size_t) b];
                     p.points.push_back (s);
                 }
             r.pairs.push_back (p);
@@ -522,7 +522,7 @@ String runScan (const ScanOptions& options, ScanResult& r)
     for (size_t i = 5; i < repeats.size(); ++i)
         tests.insert (tests.begin() + (std::ptrdiff_t) ((i - 4) * tests.size() / 4), Test { &repeats[i], {} });
     runner.later = 0;
-    if (! runner.run ("Testing pairs of knobs", tests)) return "Cancelled";
+    if (! runner.run ("Testing pairs of settings", tests)) return "Cancelled";
     if (tests.size() > 5000) // saves a lot of memory
         for (auto& p : r.pairs)
             for (auto& s : p.points) std::vector<float>().swap (s.values);
@@ -540,7 +540,7 @@ String runScan (const ScanOptions& options, ScanResult& r)
 }
 
 //==============================================================================
-// Compact: without the settings, which follow from the knob positions
+// Compact: without the values, which follow from the positions
 static var pointToVar (const ScanPoint& p, bool compact)
 {
     if (compact)
@@ -567,15 +567,16 @@ static ScanPoint pointFrom (const var& v)
     return p;
 }
 
+// The quoted names in here are the ones in scans already saved on disk. Changing them would stop those loading
 var ScanResult::toVar (bool compact) const
 {
-    auto runs = [compact] (const std::vector<KnobRun>& list)
+    auto runs = [compact] (const std::vector<SettingRun>& list)
     {
         Array<var> a;
         for (auto& r : list)
         {
             auto* o = new DynamicObject();
-            o->setProperty ("knob", r.knob);
+            o->setProperty ("knob", r.setting);
             Array<var> points;
             for (auto& p : r.points) points.add (pointToVar (p, compact));
             o->setProperty ("points", points);
@@ -598,7 +599,7 @@ var ScanResult::toVar (bool compact) const
     o->setProperty ("comparedWithLast", comparedWithLast);
     o->setProperty ("differsFromLast", differsFromLast.joinIntoString ("\n"));
     Array<var> k, rep, pr, fl;
-    for (auto& i : knobs) k.add (i.toVar());
+    for (auto& i : settings) k.add (i.toVar());
     o->setProperty ("knobs", k);
     o->setProperty ("start", listOf (start));
     o->setProperty ("atStart", atStart.toVar());
@@ -634,7 +635,7 @@ var ScanResult::toVar (bool compact) const
     for (auto& f : failures)
     {
         auto* x = new DynamicObject();
-        x->setProperty ("knobs", listOf (f.knobs));
+        x->setProperty ("knobs", listOf (f.settings));
         x->setProperty ("what", f.what);
         fl.add (x);
     }
@@ -647,11 +648,11 @@ ScanResult ScanResult::fromVar (const var& v)
     auto each = [] (const var& list, auto&& f) { if (auto* a = list.getArray()) for (auto& i : *a) f (i); };
     auto runs = [&] (const var& list)
     {
-        std::vector<KnobRun> out;
+        std::vector<SettingRun> out;
         each (list, [&] (const var& i)
         {
-            KnobRun r;
-            r.knob = i["knob"];
+            SettingRun r;
+            r.setting = i["knob"];
             each (i["points"], [&] (const var& p) { r.points.push_back (pointFrom (p)); });
             out.push_back (r);
         });
@@ -668,7 +669,7 @@ ScanResult ScanResult::fromVar (const var& v)
     each (v["selfCheck"], [&] (const var& i) { r.selfCheck.push_back (SelfCheckItem::fromVar (i)); });
     r.comparedWithLast = v["comparedWithLast"];
     r.differsFromLast.addLines (v["differsFromLast"].toString());
-    each (v["knobs"], [&] (const var& i) { r.knobs.push_back (KnobInfo::fromVar (i)); });
+    each (v["knobs"], [&] (const var& i) { r.settings.push_back (SettingInfo::fromVar (i)); });
     r.start = floatsFrom (v["start"]);
     r.atStart = Measurement::fromVar (v["atStart"]);
     each (v["repeats"], [&] (const var& i) { r.repeats.push_back (Measurement::fromVar (i)); });
@@ -755,9 +756,9 @@ bool runAsScanWorker (const StringArray& arguments)
     if (effect != nullptr)
     {
         info->setProperty ("name", effect->getName());
-        Array<var> knobs;
-        for (auto& k : effect->getKnobs()) knobs.add (k.toVar());
-        info->setProperty ("knobs", knobs);
+        Array<var> settings;
+        for (auto& k : effect->getSettings()) settings.add (k.toVar());
+        info->setProperty ("settings", settings);
     }
     send (info);
     if (effect == nullptr) leave();
@@ -790,7 +791,7 @@ bool runAsScanWorker (const StringArray& arguments)
             if (MemoryBlock state; request["state"].toString().isNotEmpty() && File (request["state"].toString()).loadFileAsData (state))
                 effect->restoreState (state);
             auto values = floatsFrom (request["values"]);
-            for (size_t i = values.size(); i < effect->getKnobs().size(); ++i) values.push_back (effect->getKnobs()[i].start);
+            for (size_t i = values.size(); i < effect->getSettings().size(); ++i) values.push_back (effect->getSettings()[i].start);
             auto result = measurer.measure (*effect, values);
             if (fault.isNotEmpty()) result.at (fault.upToFirstOccurrenceOf ("=", false, false)) += fault.fromFirstOccurrenceOf ("=", false, false).getDoubleValue();
             send (result.toVar());

@@ -13,7 +13,7 @@
 
 # Sound Snoop
 
-Opens one VST3 effect at a time, lets you hear it, and explains what each knob really does to the sound, based on its own measurements. It works offline, with no account and no AI.
+Opens one VST3 effect at a time, lets you hear it, and explains what each setting really does to the sound, based on its own measurements. It works offline, with no account and no AI.
 
 ## Download and run
 
@@ -43,11 +43,11 @@ Some PCs have Smart App Control or company rules that block unsigned programs wi
 2. **Choose a sound** below the plugin and press **Play**. Rings spread out from the plugin while it sounds. Each sound says what it's good for.
 3. **With plugin / Without plugin** switches between the two at equal volume.
 4. **Press Scan.** The plugin is locked until the scan ends. Your settings stay as they are. **Cancel** stops the scan and throws it away.
-5. **Read the right side:** pick a knob to see one plain sentence, the exact figures and its graphs. **Together** shows knobs that change each other, **This scan** shows how it was measured. Three buttons at the bottom switch what you see:
-   - **Details:** all measurements and how each knob was tested.
-   - **Graphs:** the same as pictures (on from the start). The dashed line is where the knob is now.
+5. **Read the right side:** pick a setting to see one plain sentence, the exact figures and its graphs. **Together** shows settings that change each other, **This scan** shows how it was measured. Three buttons at the bottom switch what you see:
+   - **Details:** all measurements and how each setting was tested.
+   - **Graphs:** the same as pictures (on from the start). The dashed line is where the setting is now.
    - **Tiny changes:** changes probably too small to hear.
-6. **Turn a knob:** the left side shows what it does at that position, and the right side switches to that knob. "Whole plugin now" updates when you stop turning. In a narrow window the left side becomes the tab **Now**.
+6. **Change a setting:** the left side shows what it does at that position, and the right side switches to that setting. "Whole plugin now" updates when you stop turning. In a narrow window the left side becomes the tab **Now**.
 7. **Hover over a dotted word** to see what it means.
 
 Scans are remembered. **Scan again** makes a new one and says whether it matches the last.
@@ -56,14 +56,14 @@ If the plugin crashes, press **Reload plugin** to get it back with your latest s
 
 ## What it can't tell yet
 
-- **Three or more knobs together:** knobs are tested alone and in pairs only.
-- **Between the tested points:** smooth knobs are tested every 5%, and pairs at up to 3 positions per knob.
-- **Presets:** they are skipped, because they move other knobs.
+- **Three or more settings together:** settings are tested alone and in pairs only.
+- **Between the tested points:** smooth settings are tested every 5%, and pairs at up to 3 positions per setting.
+- **Presets:** they are skipped, because they change other settings.
 - **Special cases of an effect:** how sharp a filter is (Q), how much feedback a delay has per repeat, and small volume or tone changes while the pitch is wobbling. Chorus has never been tested with a known example.
 - **Plugins that react to unusual sound:** it tests with tones, noise and one voice, not with drums or whole songs. Sidechain inputs aren't tested.
 - **Trial versions:** they can't be recognised. The app only warns if the volume jumps between identical tests.
-- **Very large plugins:** hundreds of knobs take hours, and a cancelled scan can't be continued.
-- **Late crashes:** if a plugin crashes only a while after a knob was moved, the wrong test may be blamed.
+- **Very large plugins:** hundreds of settings take hours, and a cancelled scan can't be continued.
+- **Late crashes:** if a plugin crashes only a while after a setting was changed, the wrong test may be blamed.
 - **Your plugin:** the results were checked closely on one commercial compressor and on test effects with known answers. Other plugins should open and play, but few have been scanned.
 - **Whether it sounds good:** it measures changes, not taste.
 

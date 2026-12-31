@@ -27,7 +27,7 @@ if ($Part -eq 'example') {
     Send $a 'param 1 0.75'; Start-Sleep -Milliseconds 700
     $l = Read-AppLog $a; Check 'no scan yet: Press Scan first' ($l.now -match 'Squash.*Press Scan first') $l.now
     [void](Wait-App $a { param($l) $l.summaries -ge 2 -and -not $l.summaryBusy } 10)
-    $n = Read-AppLog $a; Check 'summary follows the knob' ($n.summaries -ge 2) $n.now
+    $n = Read-AppLog $a; Check 'summary follows the setting' ($n.summaries -ge 2) $n.now
     Save-WindowPicture ([IntPtr]$n.mainWindow) "$testOut\app_noscan.png"
 
     Check-Volume $a @(1, 3)
@@ -38,7 +38,7 @@ if ($Part -eq 'example') {
     $k = [Win]::Children([IntPtr]$before.container) | Where-Object { $_ -match "pid $($before.pid)\|" } | ForEach-Object { [IntPtr][int64]($_.Split('|')[0]) }
     $l = Read-AppLog $a
     Check 'plugin windows are switched off' (-not $l.containerEnabled -and -not [Win]::IsWindowEnabled($k[0]))
-    # Try to turn a knob past the lock: nothing may change
+    # Try to turn a setting past the lock: nothing may change
     Send $a 'param 1 0.1'; Start-Sleep 1
     $l = Read-AppLog $a; Check 'settings stay during the scan' (Same $l.params $before.params) "$($l.progress)"
     Save-WindowPicture ([IntPtr]$l.mainWindow) "$testOut\app_scanning.png"
@@ -48,9 +48,9 @@ if ($Part -eq 'example') {
     Check 'no sound dropouts' ($l.late -eq $before.late) "late blocks $($before.late) -> $($l.late), busiest $('{0:p0}' -f $l.busiest)"
     Check 'self-check passed' ($l.explanations -notmatch 'Warning') ''
     Send $a 'param 1 0.5'; Start-Sleep 1; $l = Read-AppLog $a
-    Check 'turned knob is explained' ($l.now -match 'Squash = 50.*At 50%') $l.now
+    Check 'turned setting is explained' ($l.now -match 'Squash = 50.*At 50%') $l.now
     Send $a 'param 4 0.2'; Start-Sleep 1; Send $a 'param 1 0.6'; Start-Sleep 1; $l = Read-AppLog $a
-    Check 'warns when other knobs differ' ($l.now -match 'Mix is set very differently') ''
+    Check 'warns when other settings differ' ($l.now -match 'Mix is set very differently') ''
     Save-WindowPicture ([IntPtr]$l.mainWindow) "$testOut\app_overview.png"
     Send $a 'graphs'; Start-Sleep -Milliseconds 600; $l = Read-AppLog $a; Check 'graphs can be hidden' ($l.graphs -eq 0) ''  # they are shown from the start
     Send $a 'graphs'; Start-Sleep -Milliseconds 600; $l = Read-AppLog $a; Save-WindowPicture ([IntPtr]$l.mainWindow) "$testOut\app_graphs.png"
@@ -80,7 +80,7 @@ if ($Part -eq 'trouble') {
     Send $a 'reload'
     Check 'reloaded plugin is locked too, with its settings' (Wait-App $a { param($l) $l.phase -eq 2 -and $l.status -eq 'running' -and $l.locked -eq 1 -and -not $l.containerEnabled -and $l.params.Gain -match '^12' } 10)
     Check 'scan survives crashes and freezes' (Wait-App $a { param($l) $l.hasScan -and -not $l.scanning } 150) ("{0:n0} s" -f ((Get-Date) - $started).TotalSeconds)
-    $l = Read-AppLog $a; Check 'names the knob that caused it, explains the rest' ($l.explanations -match 'Trouble.*(crashed|froze)' -and $l.explanations -match '\+48 dB gain') ''
+    $l = Read-AppLog $a; Check 'names the setting that caused it, explains the rest' ($l.explanations -match 'Trouble.*(crashed|froze)' -and $l.explanations -match '\+48 dB gain') ''
     Save-WindowPicture ([IntPtr]$l.mainWindow) "$testOut\app_trouble.png"
     Stop-TestApp $a
 }

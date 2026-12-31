@@ -9,41 +9,41 @@
 
 struct ScanPoint
 {
-    std::vector<float> values;             // where every knob was set
+    std::vector<float> values;             // where every setting was set
     Measurement m;
     bool ok = false;
 };
 
-struct KnobRun                             // one knob from its lowest to its highest position
+struct SettingRun                             // one setting from its lowest to its highest position
 {
-    int knob = 0;
-    std::vector<ScanPoint> points;         // same order as KnobInfo::positions
+    int setting = 0;
+    std::vector<ScanPoint> points;         // same order as SettingInfo::positions
 };
 
-struct PairRun                             // two knobs at a few positions each
+struct PairRun                             // two settings at a few positions each
 {
     int a = 0, b = 0;
-    std::vector<int> positionsA, positionsB;   // indices into KnobInfo::positions
+    std::vector<int> positionsA, positionsB;   // indices into SettingInfo::positions
     std::vector<ScanPoint> points;             // A changes slowest
 };
 
-struct ScanFailure { std::vector<int> knobs; juce::String what; };
+struct ScanFailure { std::vector<int> settings; juce::String what; };
 
 struct ScanResult
 {
     juce::String target, name, date;
-    std::vector<KnobInfo> knobs;
+    std::vector<SettingInfo> settings;
     std::vector<float> start;              // the plugin's own starting settings
     Measurement atStart;
     std::vector<Measurement> repeats;      // the same starting settings again and again
     Measurement variation;                 // how much each reading differs by itself
-    std::vector<KnobRun> alone;            // first round: the other knobs at their starting positions
+    std::vector<SettingRun> alone;            // first round: the other settings at their starting positions
 
     // The setting where the main effect clearly works
     bool workingFound = false, workingCompresses = false, workingIsStart = false;
     std::vector<float> working;
     Measurement atWorking;
-    std::vector<KnobRun> whileWorking;     // second round
+    std::vector<SettingRun> whileWorking;     // second round
 
     std::vector<PairRun> pairs;
     bool pairsDropped = false;             // too many pairs to keep: only the sentences about them are left
@@ -52,7 +52,7 @@ struct ScanResult
     std::vector<SelfCheckItem> selfCheck;  // the built-in effect with known answers
     juce::String selfCheckError;           // why it couldn't be measured
     juce::String fileStamp;                // size and date of the plugin file, to notice updates
-    juce::StringArray differsFromLast;     // knobs that measured differently from the scan before this one
+    juce::StringArray differsFromLast;     // settings that measured differently from the scan before this one
     bool comparedWithLast = false;
     double seconds = 0;
     int tests = 0;
@@ -91,7 +91,7 @@ public:
     explicit SettingsMeter (const ScanOptions&);
     ~SettingsMeter();
     // Returns an error, or an empty string. The state file may be missing.
-    juce::String measure (const std::vector<float>& knobValues, const juce::File& state, Measurement&);
+    juce::String measure (const std::vector<float>& settingValues, const juce::File& state, Measurement&);
 
 private:
     struct Impl;

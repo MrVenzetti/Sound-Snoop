@@ -1,5 +1,5 @@
 // Trouble Maker: a plain volume effect whose window has a slider, a text box, a menu and a resize corner,
-// plus buttons that crash or freeze it on purpose. What you type and choose shows up as knob values,
+// plus buttons that crash or freeze it on purpose. What you type and choose shows up as setting values,
 // so an automatic test can see that clicks and keys really arrived.
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <windows.h>

@@ -8,11 +8,11 @@
 #include <memory>
 #include <vector>
 
-struct CodeKnob
+struct CodeSetting
 {
     juce::String name;
     float start = 0.0f;                                  // 0..1
-    int positions = 0;                                   // 0 = smooth knob, 2 or more = switch
+    int positions = 0;                                   // 0 = smooth setting, 2 or more = switch
     std::function<juce::String (float)> text = {};       // shown value for 0..1; left out = percent
 };
 
@@ -21,9 +21,9 @@ class CodeEffect
 public:
     virtual ~CodeEffect() = default;
     virtual juce::String getName() const = 0;            // unique, no spaces needed
-    virtual std::vector<CodeKnob> getKnobs() const = 0;
+    virtual std::vector<CodeSetting> getSettings() const = 0;
     virtual void prepare (double sampleRate) = 0;        // must also clear all memory (delays, envelopes...)
-    virtual void setKnob (int index, float value) = 0;   // value 0..1, may arrive before or after prepare
+    virtual void setSetting (int index, float value) = 0;   // value 0..1, may arrive before or after prepare
     virtual void process (float* left, float* right, int numSamples) = 0; // in place
 };
 

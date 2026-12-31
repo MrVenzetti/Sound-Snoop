@@ -14,9 +14,9 @@ struct Finding
     juce::String brief;      // a few words for the overview; empty = only worth mentioning in the details
 };
 
-struct KnobExplanation
+struct SettingExplanation
 {
-    int knob = 0;
+    int setting = 0;
     juce::String name, glance;               // the overview: one short line
     juce::String title;                      // name and range
     std::vector<Finding> findings;           // the main thing first, tiny ones last
@@ -30,14 +30,14 @@ struct Explanation
 {
     juce::String name;
     std::vector<Finding> beforeTouching;     // what the plugin does at its starting settings
-    std::vector<KnobExplanation> knobs;
+    std::vector<SettingExplanation> settings;
     juce::String startGlance;                // the overview line for the starting settings
     juce::StringArray togetherGlance;        // the most important interactions, a few words each
-    juce::StringArray together;              // special things knobs do together
+    juce::StringArray together;              // special things settings do together
     juce::StringArray skipped, notes;
     juce::StringArray skippedNames;
     juce::StringArray warnings;              // reasons not to trust the scan; always shown
-    juce::String basis;                      // where the other knobs were, in one line
+    juce::String basis;                      // where the other settings were, in one line
     juce::String repeatability;              // compared with the scan before
     juce::String toGlance() const;           // the overview: what each control does at a glance
     juce::String toText() const;             // all details
@@ -45,35 +45,35 @@ struct Explanation
 
 Explanation explain (const ScanResult&);
 
-// Replaces the measurements of all pairs by the sentences about them (for plugins with very many knobs)
+// Replaces the measurements of all pairs by the sentences about them (for plugins with very many settings)
 void dropPairs (ScanResult&, const Explanation&);
 
-// Names of the knobs that measured clearly differently in two scans of the same plugin
+// Names of the settings that measured clearly differently in two scans of the same plugin
 juce::StringArray compareScans (const ScanResult& before, const ScanResult& now);
 
 // What the whole plugin does at some settings, compared with its input
 std::vector<Finding> describeSettings (const Measurement&, const Measurement& variation);
 juce::String glanceOf (const std::vector<Finding>&, int most = 2);
 
-// What one knob is doing at the position it has now, looked up in the scan
-struct KnobNow
+// What one setting is doing at the position it has now, looked up in the scan
+struct SettingNow
 {
     juce::String glance;
     std::vector<Finding> findings;
     juce::StringArray cautions;
 };
-KnobNow describeKnobNow (const ScanResult&, const Explanation&, int knob, const std::vector<float>& currentValues);
+SettingNow describeOneSettingNow (const ScanResult&, const Explanation&, int setting, const std::vector<float>& currentValues);
 
-// Lines to draw for one knob, matching its findings
+// Lines to draw for one setting, matching its findings
 struct Graph
 {
     struct Line { juce::String name; std::vector<double> x, y; };   // y can be NaN = not measured
     juce::String title, unit;
     std::vector<Line> lines;
-    bool overFrequency = false;              // x = Hz; otherwise x = knob position in %
+    bool overFrequency = false;              // x = Hz; otherwise x = setting position in %
     juce::StringArray positions;             // names of the positions of a switch
 };
-std::vector<Graph> graphsFor (const ScanResult&, const KnobExplanation&, bool withTiny);
+std::vector<Graph> graphsFor (const ScanResult&, const SettingExplanation&, bool withTiny);
 
 // What changes between two or more measurements in a row (also used for the settings summary)
 enum class Wording { journey, switched, comparedWithDry };

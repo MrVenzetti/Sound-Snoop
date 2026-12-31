@@ -27,8 +27,8 @@ class SelfCheckEffect final : public CodeEffect
 {
 public:
     String getName() const override { return "SelfCheck"; }
-    std::vector<CodeKnob> getKnobs() const override { return { { "Mode", 0.0f, modeCount } }; }
-    void setKnob (int, float v) override { mode = roundToInt (v * (modeCount - 1)); }
+    std::vector<CodeSetting> getSettings() const override { return { { "Mode", 0.0f, modeCount } }; }
+    void setSetting (int, float v) override { mode = roundToInt (v * (modeCount - 1)); }
 
     void prepare (double r) override
     {

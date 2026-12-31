@@ -7,5 +7,5 @@
 namespace Plain
 {
 juce::String now (const std::vector<Finding>&);          // "Right now it holds the sound at a set level."
-juce::String knob (const ScanResult&, const KnobExplanation&);  // "Turns the sound up. It also adds distortion above 65%."
+juce::String setting (const ScanResult&, const SettingExplanation&);  // "Turns the sound up. It also adds distortion above 65%."
 }

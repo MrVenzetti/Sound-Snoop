@@ -1,4 +1,4 @@
-// The right side of the screen: what every knob does, what knobs do together, and how the scan was made.
+// The right side of the screen: what every setting does, what settings do together, and how the scan was made.
 #pragma once
 
 #include "Jobs.h"
@@ -12,7 +12,7 @@ public:
         bool details = false, graphs = true, tiny = false;
         bool operator== (const Show&) const = default;
     };
-    enum Tab { now, knobs, together, about };
+    enum Tab { now, settings, together, about };
 
     ExplanationView();
     ~ExplanationView() override;
@@ -22,7 +22,7 @@ public:
     void setMessage (const juce::String&);
     void setShow (Show);
     void setCurrentValues (const std::vector<float>&, const juce::StringArray& texts);  // moves the "now" line in the graphs
-    void selectKnob (int knob);                          // the knob's number in the plugin
+    void selectSetting (int setting);                          // the setting's number in the plugin
     void setTab (Tab);
     void setNowPanel (juce::Component*);                 // in a narrow window "now" becomes a tab here
     juce::String getPlainText() const;                   // everything that can be read here, on all tabs
@@ -33,19 +33,19 @@ public:
 private:
     class Names;
     using Lines = std::vector<RichText::Line>;
-    Lines warnings() const, knobLines (const KnobExplanation&) const, togetherLines() const;
+    Lines warnings() const, settingLines (const SettingExplanation&) const, togetherLines() const;
     std::vector<std::pair<juce::String, juce::String>> facts() const;
-    const KnobExplanation* selected() const;
+    const SettingExplanation* selected() const;
     void rebuild (bool toTop);
     void rebuildSoon (bool toTop);
 
-    std::array<SonarButton, 4> tabs { SonarButton ("Now", SonarButton::Role::tab), SonarButton ("Knobs", SonarButton::Role::tab),
+    std::array<SonarButton, 4> tabs { SonarButton ("Now", SonarButton::Role::tab), SonarButton ("Settings", SonarButton::Role::tab),
                                       SonarButton ("Together", SonarButton::Role::tab), SonarButton ("This scan", SonarButton::Role::tab) };
     std::unique_ptr<Names> names;
     juce::Viewport namesView;
     Column column;
     juce::Component* nowPanel = nullptr;
-    std::vector<GraphView*> graphs;                      // of the selected knob
+    std::vector<GraphView*> graphs;                      // of the selected setting
     NameView* nameView = nullptr;
     FinishedScan scan;
     juce::String message;
@@ -53,6 +53,6 @@ private:
     std::vector<float> values;
     bool updated = false;
     Show show;
-    Tab tab = knobs;
-    int knob = -1;
+    Tab tab = settings;
+    int setting = -1;
 };

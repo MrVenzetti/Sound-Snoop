@@ -428,7 +428,7 @@ void LiveProcess::publishParams (bool allTexts)
         lastValues[(size_t) i] = v;
         shared->params[i].value = v;
         anyMoved = true;
-        // A control that has been moving for 10 s without a pause is a meter, not a knob being turned
+        // A control that has been moving for 10 s without a pause is a meter, not a setting being changed
         if (! allTexts && ! plugin.isReadOnly (i) && streak < 100 && ++streak < 100) moved = i;
     }
     if (! anyMoved)
@@ -480,7 +480,7 @@ void LiveProcess::saveState()
         file.getParentDirectory().createDirectory();
         if (! file.replaceWithData (state.getData(), state.getSize()))
             return;
-        // Something changed that isn't one of the listed knobs. Plugins that always save something new don't count
+        // Something changed that isn't one of the listed settings. Plugins that always save something new don't count
         if (lastSaved.getSize() > 0 && shared->moves == movesAtSave && ++unexplainedSaves <= 5) ++shared->moves;
         else if (shared->moves != movesAtSave) unexplainedSaves = 0;
         movesAtSave = shared->moves;

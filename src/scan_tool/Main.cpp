@@ -42,13 +42,13 @@ int main (int argc, char* argv[])
 
     if (const auto target = value ("--measure"); target.isNotEmpty())
     {
-        // One setting: --set=0:0.5,2:1 (knob number : position from 0 to 1)
+        // One setting: --set=0:0.5,2:1 (setting number : position from 0 to 1)
         String error;
         auto t = Target::open (target, error);
         if (t == nullptr) { print ("ERROR " + error); return 1; }
         std::vector<float> values;
         int n = 0;
-        for (auto& k : t->getKnobs())
+        for (auto& k : t->getSettings())
         {
             values.push_back (k.start);
             print (String (n++) + "  " + k.name + "  start=" + k.startText + (k.isSwitch ? "  switch" : "") + "  positions=" + String (k.positions.size())
@@ -93,7 +93,7 @@ int main (int argc, char* argv[])
     {
         const auto in = file (saved);
         const auto r = ScanResult::fromVar (JSON::parse (in));
-        if (r.knobs.empty()) { print ("ERROR no scan in " + in.getFullPathName()); return 1; }
+        if (r.settings.empty()) { print ("ERROR no scan in " + in.getFullPathName()); return 1; }
         saveTexts (in, r);
         return 0;
     }

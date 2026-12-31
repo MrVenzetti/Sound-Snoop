@@ -7,7 +7,7 @@ namespace
 String capital (const String& s) { return s.substring (0, 1).toUpperCase() + s.substring (1); }
 
 // What a finding does, to be put behind "it". Empty = there's no safe short way to say it.
-// travels = the finding describes a knob being turned up, so "less" and "more" are about turning it
+// travels = the finding describes a setting being turned up, so "less" and "more" are about turning it
 String does (const Finding& f, bool travels)
 {
     const auto& k = f.kind;
@@ -95,7 +95,7 @@ String Plain::now (const std::vector<Finding>& f)
     return "Right now " + (things.isEmpty() ? nothing (f) : "it " + things[0]) + ".";
 }
 
-String Plain::knob (const ScanResult& r, const KnobExplanation& k)
+String Plain::setting (const ScanResult& r, const SettingExplanation& k)
 {
     // Lines that are plain already
     if (k.glance == "Dry/wet: blends in the whole effect") return "Blends the untouched sound with the whole effect.";
@@ -103,7 +103,7 @@ String Plain::knob (const ScanResult& r, const KnobExplanation& k)
     if (k.glance == "Only tiny changes")       return "Only tiny changes found.";
     if (k.glance.startsWith ("Not measured"))  return "This one couldn't be measured.";
 
-    const auto& info = r.knobs[(size_t) k.knob];
+    const auto& info = r.settings[(size_t) k.setting];
     if (info.isSwitch && info.positions.size() > 2) return "What it does depends on its position.";
     const auto things = mainThings (k.findings, ! info.isSwitch);
     if (things.isEmpty()) return "Changes the sound.";

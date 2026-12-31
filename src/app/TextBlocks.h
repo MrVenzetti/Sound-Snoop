@@ -20,7 +20,7 @@ public:
     {
         juce::String text;
         Style style = Style::body;
-        juce::String lead = {};              // bold start of the line, such as a knob's name; no hover meanings
+        juce::String lead = {};              // bold start of the line, such as a setting's name; no hover meanings
         juce::Colour swatch = {};            // a colour key in front, for graphs
         bool sameRow = false;                // goes on behind the line before it, if there's room
     };
@@ -57,7 +57,7 @@ public:
     explicit GraphView (Graph, int plotHeight = 170, std::optional<juce::Range<double>> atLeast = {});
 
     int heightFor (int width) override       { return title.heightFor (width) + plotHeight + 30; }
-    void setCurrentPosition (double percent); // where the knob is now
+    void setCurrentPosition (double percent); // where the setting is now
     void setGraph (Graph);
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -95,7 +95,7 @@ private:
     RichText label;
 };
 
-// A knob's name with its value on the right
+// A setting's name with its value on the right
 class NameView final : public Block
 {
 public:
@@ -108,7 +108,7 @@ private:
     juce::String name, value;
 };
 
-// Two knobs together: what was expected and what was measured
+// Two settings together: what was expected and what was measured
 class CompareView final : public Block
 {
 public:
